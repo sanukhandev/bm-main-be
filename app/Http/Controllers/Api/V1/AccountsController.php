@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\CreatePettyCashEntry;
+use App\Actions\PostManualAccountTransaction;
 use App\Actions\VoidAccountTransaction;
 use App\Enums\ChequeStatus;
 use App\Enums\PostingStatus;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Accounts\CreatePettyCashRequest;
+use App\Http\Requests\Api\V1\Accounts\PostManualAccountTransactionRequest;
 use App\Http\Requests\Api\V1\Accounts\VoidAccountTransactionRequest;
 use App\Http\Resources\Api\V1\AccountTransactionResource;
 use App\Models\AccountTransaction;
@@ -75,6 +77,11 @@ class AccountsController extends Controller
     public function pettyCash(CreatePettyCashRequest $request, BranchContext $context, CreatePettyCashEntry $action): AccountTransactionResource
     {
         return new AccountTransactionResource($action->execute($context->branch(), $request->validated(), $request->user()->getAuthIdentifier()));
+    }
+
+    public function postManual(PostManualAccountTransactionRequest $request, BranchContext $context, PostManualAccountTransaction $action): AccountTransactionResource
+    {
+        return new AccountTransactionResource($action->execute($context->branch(), $request->validated(), $request->user()->getAuthIdentifier(), $request->validated('idempotency_key')));
     }
 
     public function void(VoidAccountTransactionRequest $request, int $transaction, BranchContext $context, VoidAccountTransaction $action): AccountTransactionResource

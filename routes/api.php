@@ -83,6 +83,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/accounts/reports/daily-movement', [AccountsController::class, 'dailyMovement'])->middleware('permission:accounts.view');
         Route::get('/accounts/reports/payment-modes', [AccountsController::class, 'paymentModes'])->middleware('permission:accounts.view');
         Route::post('/accounts/petty-cash', [AccountsController::class, 'pettyCash'])->middleware('permission:accounts.post');
+        Route::post('/accounts/transactions', [AccountsController::class, 'postManual'])->middleware('permission:accounts.post');
         Route::post('/accounts/transactions/{transaction}/void', [AccountsController::class, 'void'])->middleware('permission:accounts.void');
         Route::post('/accounts/transactions/{transaction}/cheque/{action}', [AccountsController::class, 'chequeAction'])->where('action', 'deposit|clear|bounce|cancel')->middleware('permission:accounts.post');
         Route::get('/quotations', [BillingController::class, 'quotations'])->middleware('permission:accounts.view,billing.manage');
