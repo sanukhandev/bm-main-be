@@ -28,6 +28,7 @@ class IndexPropertyRequest extends FormRequest
             'building_name' => ['nullable', 'string', 'max:255'],
             'unit_number' => ['nullable', 'string', 'max:100'],
             'plot_number' => ['nullable', 'string', 'max:100'],
+            'landmark' => ['nullable', 'string', 'max:255'],
             'city' => ['nullable', 'string', 'max:255'],
             'state_or_emirate' => ['nullable', 'string', 'max:255'],
             'country_code' => ['nullable', 'string', 'size:2'],

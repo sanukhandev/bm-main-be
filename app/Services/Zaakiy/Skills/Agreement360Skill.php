@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\OwnerAgreement;
 use App\Models\Property;
 use App\Models\TenantAgreement;
+use App\Services\Zaakiy\AgreementPaymentQuery;
 use App\Services\Zaakiy\DTOs\ZaakiySkillResult;
 use App\Services\Zaakiy\EntityResolver;
 use App\Services\Zaakiy\IntentFrame;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 final class Agreement360Skill implements ZaakiyReadSkill
 {
-    public function __construct(private readonly EntityResolver $entities) {}
+    public function __construct(private readonly EntityResolver $entities, private readonly AgreementPaymentQuery $payments) {}
 
     public function supports(IntentFrame $intent): bool
     {
@@ -87,6 +88,7 @@ final class Agreement360Skill implements ZaakiyReadSkill
         $installments = DB::table($table)->where('branch_id', $branchId)->where($foreign, $agreement->id);
         $total = (float) (clone $installments)->sum('amount');
         $paid = (float) (clone $installments)->sum('paid_amount');
+        $categoryTotals = (clone $installments)->selectRaw("COALESCE(SUM(CASE WHEN category = 'rent' THEN amount ELSE 0 END), 0) as rent_total, COALESCE(SUM(CASE WHEN category = 'security' THEN amount ELSE 0 END), 0) as security_total, COALESCE(SUM(CASE WHEN category = 'commission' THEN amount ELSE 0 END), 0) as commission_total")->first();
         $unpaid = (clone $installments)->whereColumn('paid_amount', '<', 'amount');
         $overdue = (clone $unpaid)->whereDate('due_date', '<', now()->toDateString());
         $next = (clone $unpaid)->orderBy('due_date')->first(['id', 'installment_no', 'due_date', 'amount', 'paid_amount', 'payment_mode']);
@@ -109,6 +111,9 @@ final class Agreement360Skill implements ZaakiyReadSkill
         $partialInstallments = (clone $installments)->whereColumn('paid_amount', '>', DB::raw('0'))->whereColumn('paid_amount', '<', 'amount')->count();
 
         return [
+            'rent_scheduled_total' => number_format((float) ($categoryTotals->rent_total ?? $total), 2, '.', ''),
+            'security_scheduled_total' => number_format((float) ($categoryTotals->security_total ?? 0), 2, '.', ''),
+            'commission_scheduled_total' => number_format((float) ($categoryTotals->commission_total ?? 0), 2, '.', ''),
             'scheduled_total' => number_format($total, 2, '.', ''),
             'paid_total' => number_format($paid, 2, '.', ''),
             'remaining_total' => number_format(max(0, $total - $paid), 2, '.', ''),
@@ -130,17 +135,7 @@ final class Agreement360Skill implements ZaakiyReadSkill
 
     private function paymentQuery(int $branchId, int $agreementId, string $type, string $foreign)
     {
-        $installmentTable = $type === 'owner_agreement' ? 'owner_agreement_installments' : 'tenant_agreement_installments';
-        $allocation = $type === 'owner_agreement' ? 'owner_agreement_installment_id' : 'tenant_agreement_installment_id';
-        $direction = $type === 'owner_agreement' ? 'outward' : 'inward';
-
-        return DB::table('account_transactions as transactions')
-            ->join('account_transaction_allocations as allocations', 'allocations.account_transaction_id', '=', 'transactions.id')
-            ->join($installmentTable.' as installments', 'installments.id', '=', 'allocations.'.$allocation)
-            ->where('transactions.branch_id', $branchId)->where('transactions.direction', $direction)->where('transactions.status', 'posted')
-            ->where('allocations.branch_id', $branchId)->where('installments.branch_id', $branchId)->where('installments.'.$foreign, $agreementId)
-            ->select(['transactions.id', 'transactions.document_no', 'transactions.transaction_date', 'transactions.direction', 'transactions.payment_mode', 'transactions.amount', 'transactions.cheque_status'])
-            ->distinct();
+        return $this->payments->forAgreements($branchId, $type, [$agreementId]);
     }
 
     private function agreementRecord(OwnerAgreement|TenantAgreement $agreement, string $type, bool $financial): array
@@ -168,7 +163,7 @@ final class Agreement360Skill implements ZaakiyReadSkill
 
     private function paymentRecord($payment, string $type): array
     {
-        return ['type' => 'recent_payment', 'id' => $payment->id, 'agreement_type' => $type, 'document_no' => $payment->document_no, 'transaction_date' => $payment->transaction_date, 'direction' => $payment->direction, 'payment_mode' => $payment->payment_mode, 'amount' => $payment->amount, 'cheque_status' => $payment->payment_mode === 'cheque' ? $payment->cheque_status : null];
+        return array_filter(['type' => 'recent_payment', 'id' => $payment->id, 'agreement_type' => $type, 'document_no' => $payment->document_no, 'transaction_date' => $payment->transaction_date, 'direction' => $payment->direction, 'payment_mode' => $payment->payment_mode, 'amount' => $payment->amount, 'category' => $payment->additional_payment_category, 'cheque_status' => $payment->payment_mode === 'cheque' ? $payment->cheque_status : null], static fn ($value) => $value !== null && $value !== '');
     }
 
     private function unresolved(array $matches): ZaakiySkillResult

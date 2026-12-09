@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\TenantAgreement;
 use App\Services\Zaakiy\DTOs\ZaakiySkillResult;
 use App\Services\Zaakiy\EntityResolver;
+use App\Services\Zaakiy\AgreementPaymentQuery;
 use App\Services\Zaakiy\IntentFrame;
 use App\Services\Zaakiy\ZaakiyExecutionContext;
 use App\Services\Zaakiy\ZaakiyReadSkill;
@@ -13,9 +14,9 @@ use Illuminate\Support\Facades\DB;
 
 final class Tenant360Skill implements ZaakiyReadSkill
 {
-    private const ACTIVE_STATUSES = ['pending_approval', 'approved', 'commenced', 'on_hold'];
+    private const ACTIVE_STATUSES = ['approved', 'commenced', 'on_hold'];
 
-    public function __construct(private readonly EntityResolver $entities) {}
+    public function __construct(private readonly EntityResolver $entities, private readonly AgreementPaymentQuery $payments) {}
 
     public function supports(IntentFrame $intent): bool
     {
@@ -32,12 +33,11 @@ final class Tenant360Skill implements ZaakiyReadSkill
         $tenant = $matches[0];
         $branchId = $context->branchId();
         $financial = $context->can('accounts.view');
+        $today = now($context->branch->branch()->timezone ?: config('app.timezone'))->toDateString();
         $agreements = TenantAgreement::query()->forBranch($branchId)->where('tenant_customer_id', $tenant->id)
-            ->whereNotIn('status', ['draft', 'cancelled', 'terminated'])->with('properties')->latest('id')->limit(5)->get();
-        $current = $agreements->filter(fn (TenantAgreement $agreement): bool => in_array($agreement->status, self::ACTIVE_STATUSES, true)
-            && $agreement->start_date?->toDateString() <= now()->toDateString()
-            && $agreement->end_date?->toDateString() >= now()->toDateString())->values();
-        $active = $current->isNotEmpty() ? $current : $agreements->filter(fn (TenantAgreement $agreement): bool => in_array($agreement->status, self::ACTIVE_STATUSES, true))->values();
+            ->whereNotIn('status', ['draft', 'cancelled', 'terminated'])->with(['properties' => fn ($query) => $query->where('properties.branch_id', $branchId)->wherePivot('branch_id', $branchId), 'properties.rooms' => fn ($query) => $query->where('branch_id', $branchId), 'leasedRooms' => fn ($query) => $query->wherePivot('branch_id', $branchId)])->latest('id')->limit(5)->get();
+        $active = TenantAgreement::query()->forBranch($branchId)->where('tenant_customer_id', $tenant->id)->whereIn('status', self::ACTIVE_STATUSES)
+            ->whereDate('start_date', '<=', $today)->whereDate('end_date', '>=', $today)->with(['properties' => fn ($query) => $query->where('properties.branch_id', $branchId)->wherePivot('branch_id', $branchId), 'properties.rooms' => fn ($query) => $query->where('branch_id', $branchId), 'leasedRooms' => fn ($query) => $query->wherePivot('branch_id', $branchId)])->orderByDesc('start_date')->get();
         $agreementIds = TenantAgreement::query()->forBranch($branchId)->where('tenant_customer_id', $tenant->id)->whereNotIn('status', ['draft', 'cancelled', 'terminated'])->pluck('id')->all();
         $propertyIds = $active->flatMap->properties->pluck('id')->unique()->values()->all();
 
@@ -148,15 +148,7 @@ final class Tenant360Skill implements ZaakiyReadSkill
 
     private function paymentQuery(int $branchId, array $agreementIds)
     {
-        return DB::table('account_transactions as transactions')
-            ->join('account_transaction_allocations as allocations', 'allocations.account_transaction_id', '=', 'transactions.id')
-            ->join('tenant_agreement_installments as installments', 'installments.id', '=', 'allocations.tenant_agreement_installment_id')
-            ->where('transactions.branch_id', $branchId)->where('transactions.status', 'posted')
-            ->where('allocations.branch_id', $branchId)->where('installments.branch_id', $branchId)
-            ->whereIn('installments.tenant_agreement_id', $agreementIds)
-            ->whereNotNull('allocations.tenant_agreement_installment_id')
-            ->select(['transactions.id', 'transactions.document_no', 'transactions.transaction_date', 'transactions.direction', 'transactions.payment_mode', 'transactions.amount', 'transactions.cheque_status'])
-            ->distinct();
+        return $this->payments->forAgreements($branchId, 'tenant', $agreementIds);
     }
 
     private function tenantRecord(Customer $tenant): array
@@ -166,7 +158,7 @@ final class Tenant360Skill implements ZaakiyReadSkill
 
     private function agreementRecord(TenantAgreement $agreement, string $type = 'active_tenant_agreement'): array
     {
-        return ['type' => $type, 'id' => $agreement->id, 'agreement_no' => $agreement->agreement_no, 'start_date' => $agreement->start_date?->format('Y-m-d'), 'end_date' => $agreement->end_date?->format('Y-m-d'), 'status' => $agreement->status, 'properties' => $agreement->properties->map(fn ($property) => $this->propertyRecord($property))->values()->all()];
+        return ['type' => $type, 'id' => $agreement->id, 'agreement_no' => $agreement->agreement_no, 'start_date' => $agreement->start_date?->format('Y-m-d'), 'end_date' => $agreement->end_date?->format('Y-m-d'), 'status' => $agreement->status, 'properties' => $agreement->properties->map(fn ($property) => $this->propertyRecord($property))->values()->all(), 'leased_rooms' => $agreement->leasedRooms->map(fn ($room) => ['property_id' => (int) $room->pivot->property_id, 'room_number' => $room->room_number, 'details' => $room->details, 'utilities' => $room->utilities])->values()->all()];
     }
 
     private function propertyRecord($property): array

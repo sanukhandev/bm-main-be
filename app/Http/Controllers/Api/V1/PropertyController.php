@@ -15,6 +15,7 @@ use App\Models\CustomerRoleAssignment;
 use App\Models\Property;
 use App\Services\AuditService;
 use App\Services\PropertyAvailabilityService;
+use App\Services\PropertyOccupancyService;
 use App\Services\PropertyProfileService;
 use App\Support\Branch\BranchContext;
 use App\Support\SqlLike;
@@ -27,14 +28,13 @@ use Illuminate\Support\Str;
 
 class PropertyController extends Controller
 {
-    public function index(IndexPropertyRequest $request, BranchContext $branchContext)
+    public function index(IndexPropertyRequest $request, BranchContext $branchContext, PropertyOccupancyService $occupancyService)
     {
         Gate::authorize('viewAny', Property::class);
         $filters = $request->validated();
-        $today = CarbonImmutable::today($branchContext->branch()->timezone ?: config('app.timezone'))->toDateString();
-        $occupancy = $this->currentOccupancyQuery($branchContext->id(), $today);
-        $roomTotals = DB::table('property_rooms')->where('branch_id', $branchContext->id())
-            ->select('property_id')->selectRaw('COUNT(*) as total_room_count')->groupBy('property_id');
+        $today = $occupancyService->today($branchContext);
+        $occupancy = $occupancyService->currentByProperty($branchContext->id(), $today);
+        $roomTotals = $occupancyService->roomTotals($branchContext->id());
         $query = Property::query()->forBranch($branchContext->id())->with('owner')->withCount('rooms')
             ->leftJoinSub($occupancy, 'current_occupancy', 'current_occupancy.property_id', '=', 'properties.id')
             ->leftJoinSub($roomTotals, 'room_totals', 'room_totals.property_id', '=', 'properties.id')
@@ -64,11 +64,11 @@ class PropertyController extends Controller
         $query->when($filters['property_type'] ?? null, fn ($query, $value) => $query->where('properties.property_type', $value));
         $query->when($filters['usage'] ?? null, fn ($query, $value) => $query->where('properties.usage', $value));
         $query->when($filters['owner_customer_id'] ?? null, fn ($query, $value) => $query->where('properties.owner_customer_id', $value));
-        foreach (['building_name', 'unit_number', 'plot_number', 'city', 'state_or_emirate', 'country_code', 'utilities_paid_by'] as $field) {
+        foreach (['building_name', 'unit_number', 'plot_number', 'landmark', 'city', 'state_or_emirate', 'country_code', 'utilities_paid_by'] as $field) {
             $query->when($filters[$field] ?? null, fn ($query, $value) => $query->where('properties.'.$field, $value));
         }
-        if (array_key_exists('area_min', $filters)) $query->where('properties.area', '>=', $filters['area_min']);
-        if (array_key_exists('area_max', $filters)) $query->where('properties.area', '<=', $filters['area_max']);
+        if (isset($filters['area_min'])) $query->where('properties.area', '>=', $filters['area_min']);
+        if (isset($filters['area_max'])) $query->where('properties.area', '<=', $filters['area_max']);
         $query->when($filters['occupancy_status'] ?? null, function ($query, string $value): void {
             $rooms = 'COALESCE(room_totals.total_room_count, 0)';
             $whole = 'COALESCE(current_occupancy.whole_unit_count, 0)';
@@ -76,7 +76,7 @@ class PropertyController extends Controller
             match ($value) {
                 'vacant' => $query->whereRaw($whole.' = 0 AND ('.$rooms.' = 0 OR '.$occupied.' = 0)'),
                 'partially_occupied' => $query->whereRaw($rooms.' > 0 AND '.$whole.' = 0 AND '.$occupied.' > 0 AND '.$occupied.' < '.$rooms),
-                'occupied' => $query->whereRaw($whole.' > 0 OR ('.$rooms.' > 0 AND '.$occupied.' >= '.$rooms),
+                'occupied' => $query->whereRaw($whole.' > 0 OR ('.$rooms.' > 0 AND '.$occupied.' >= '.$rooms.')'),
             };
         });
         $sort = $filters['sort'] ?? '-created_at';
@@ -86,34 +86,13 @@ class PropertyController extends Controller
         $agreementSummaries = $this->currentAgreementSummaries($branchContext->id(), $today, $properties->getCollection()->modelKeys());
         foreach ($properties as $property) {
             $totalRooms = (int) $property->occupancy_total_rooms;
-            $occupiedRooms = (int) $property->occupancy_occupied_rooms;
-            $property->setAttribute('occupancy_status', $totalRooms === 0
-                ? ((int) $property->occupancy_whole_unit_count > 0 ? 'occupied' : 'vacant')
-                : ($occupiedRooms === 0 ? 'vacant' : ($occupiedRooms >= $totalRooms ? 'occupied' : 'partially_occupied')));
+            $occupiedRooms = $occupancyService->occupiedRoomCount($totalRooms, (int) $property->occupancy_occupied_rooms, (int) $property->occupancy_whole_unit_count);
+            $property->setAttribute('occupancy_status', $occupancyService->status($totalRooms, $occupiedRooms, (int) $property->occupancy_whole_unit_count));
             $property->setAttribute('occupied_rooms_count', $occupiedRooms);
             $property->setAttribute('active_tenant_agreements', $agreementSummaries[$property->id] ?? []);
         }
 
         return PropertyResource::collection($properties);
-    }
-
-    private function currentOccupancyQuery(int $branchId, string $today)
-    {
-        return DB::table('tenant_agreement_properties as links')
-            ->join('tenant_agreements as agreements', function ($join) use ($branchId): void {
-                $join->on('agreements.id', '=', 'links.tenant_agreement_id')->where('agreements.branch_id', $branchId);
-            })
-            ->leftJoin('tenant_agreement_property_rooms as assigned', function ($join) use ($branchId): void {
-                $join->on('assigned.tenant_agreement_id', '=', 'links.tenant_agreement_id')
-                    ->on('assigned.property_id', '=', 'links.property_id')->where('assigned.branch_id', $branchId);
-            })
-            ->where('links.branch_id', $branchId)->whereNull('agreements.deleted_at')
-            ->whereIn('agreements.status', ['approved', 'commenced', 'on_hold'])
-            ->where('agreements.start_date', '<=', $today)->where('agreements.end_date', '>=', $today)
-            ->select('links.property_id')
-            ->selectRaw('SUM(CASE WHEN assigned.property_room_id IS NULL THEN 1 ELSE 0 END) as whole_unit_count')
-            ->selectRaw('COUNT(DISTINCT assigned.property_room_id) as occupied_room_count')
-            ->groupBy('links.property_id');
     }
 
     private function currentAgreementSummaries(int $branchId, string $today, array $propertyIds): array

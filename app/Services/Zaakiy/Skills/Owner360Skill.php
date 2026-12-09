@@ -6,19 +6,20 @@ use App\Models\Customer;
 use App\Models\OwnerAgreement;
 use App\Models\Property;
 use App\Models\TenantAgreement;
+use App\Services\PropertyOccupancyService;
 use App\Services\Zaakiy\DTOs\ZaakiySkillResult;
 use App\Services\Zaakiy\EntityResolver;
+use App\Services\Zaakiy\AgreementPaymentQuery;
 use App\Services\Zaakiy\IntentFrame;
 use App\Services\Zaakiy\ZaakiyExecutionContext;
 use App\Services\Zaakiy\ZaakiyReadSkill;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final class Owner360Skill implements ZaakiyReadSkill
 {
     private const ACTIVE_STATUSES = ['approved', 'commenced', 'on_hold'];
 
-    public function __construct(private readonly EntityResolver $entities) {}
+    public function __construct(private readonly EntityResolver $entities, private readonly AgreementPaymentQuery $payments, private readonly PropertyOccupancyService $occupancy) {}
 
     public function supports(IntentFrame $intent): bool
     {
@@ -34,16 +35,17 @@ final class Owner360Skill implements ZaakiyReadSkill
 
         $owner = $matches[0];
         $branchId = $context->branchId();
+        $today = $this->occupancy->today($context->branch);
         $financial = $context->can('accounts.view');
         $properties = Property::query()->forBranch($branchId)->where('owner_customer_id', $owner->id)->latest('id')->get();
         $propertyIds = $properties->pluck('id')->all();
-        $tenantAgreements = $this->currentTenantAgreements($branchId, $propertyIds);
-        $occupiedPropertyIds = $tenantAgreements->flatMap->properties->pluck('id')->unique()->all();
+        $occupancies = $this->occupancy->currentByProperty($branchId, $today)->whereIn('property_id', $propertyIds)->get()->keyBy('property_id');
+        $roomTotals = $this->occupancy->roomTotals($branchId)->whereIn('property_id', $propertyIds)->get()->keyBy('property_id');
         $agreements = OwnerAgreement::query()->forBranch($branchId)->where('owner_customer_id', $owner->id)
             ->whereNotIn('status', ['draft', 'cancelled', 'terminated'])->with('properties')->latest('id')->limit(5)->get();
         $activeAgreements = $agreements->filter(fn (OwnerAgreement $agreement): bool => in_array($agreement->status, self::ACTIVE_STATUSES, true)
-            && $agreement->start_date?->toDateString() <= now()->toDateString()
-            && $agreement->end_date?->toDateString() >= now()->toDateString())->values();
+            && $agreement->start_date?->toDateString() <= $today
+            && $agreement->end_date?->toDateString() >= $today)->values();
         $agreementIds = OwnerAgreement::query()->forBranch($branchId)->where('owner_customer_id', $owner->id)
             ->whereNotIn('status', ['draft', 'cancelled', 'terminated'])->pluck('id')->all();
 
@@ -53,7 +55,10 @@ final class Owner360Skill implements ZaakiyReadSkill
         $suggestions = ['Which properties are vacant?'];
 
         foreach ($properties->take(10) as $property) {
-            $occupancy = in_array($property->id, $occupiedPropertyIds, true) ? 'occupied' : 'vacant';
+            $totalRooms = (int) ($roomTotals[$property->id]->total_room_count ?? 0);
+            $occupancyRow = $occupancies[$property->id] ?? null;
+            $occupiedRooms = $this->occupancy->occupiedRoomCount($totalRooms, (int) ($occupancyRow->occupied_room_count ?? 0), (int) ($occupancyRow->whole_unit_count ?? 0));
+            $occupancy = $this->occupancy->status($totalRooms, $occupiedRooms, (int) ($occupancyRow->whole_unit_count ?? 0));
             $records[] = $this->propertyRecord($property, $occupancy);
             $sources[] = $this->source('property', $property->id, $property->property_code);
             $navigation[] = ['label' => 'View property', 'route' => '/app/properties/'.$property->id, 'query' => []];
@@ -71,8 +76,9 @@ final class Owner360Skill implements ZaakiyReadSkill
         $openWorkOrders = DB::table('work_orders')->where('branch_id', $branchId)->whereIn('property_id', $propertyIds)->whereNotIn('status', ['completed', 'cancelled']);
         $metrics = [
             'property_count' => $properties->count(),
-            'occupied_property_count' => count($occupiedPropertyIds),
-            'vacant_property_count' => max(0, $properties->count() - count($occupiedPropertyIds)),
+            'occupied_property_count' => $properties->filter(fn (Property $property): bool => ($occupancies[$property->id]->whole_unit_count ?? 0) > 0 || (int) ($occupancies[$property->id]->occupied_room_count ?? 0) >= (int) ($roomTotals[$property->id]->total_room_count ?? 0) && (int) ($roomTotals[$property->id]->total_room_count ?? 0) > 0)->count(),
+            'partially_occupied_property_count' => $properties->filter(fn (Property $property): bool => (int) ($occupancies[$property->id]->occupied_room_count ?? 0) > 0 && (int) ($occupancies[$property->id]->occupied_room_count ?? 0) < (int) ($roomTotals[$property->id]->total_room_count ?? 0) && (int) ($occupancies[$property->id]->whole_unit_count ?? 0) === 0)->count(),
+            'vacant_property_count' => $properties->filter(fn (Property $property): bool => ! $occupancies->has($property->id))->count(),
             'active_owner_agreement_count' => $activeAgreements->count(),
             'open_work_order_count' => (clone $openWorkOrders)->count(),
             'properties_with_open_work_orders' => (clone $openWorkOrders)->distinct('property_id')->count('property_id'),
@@ -80,7 +86,7 @@ final class Owner360Skill implements ZaakiyReadSkill
         $nearestExpiry = $activeAgreements->sortBy('end_date')->first()?->end_date;
         if ($nearestExpiry) {
             $metrics['nearest_owner_agreement_expiry_date'] = $nearestExpiry->format('Y-m-d');
-            $metrics['agreements_expiring_within_30_days'] = $activeAgreements->filter(fn (OwnerAgreement $agreement): bool => $this->daysUntil($agreement->end_date) <= 30)->count();
+            $metrics['agreements_expiring_within_30_days'] = $activeAgreements->filter(fn (OwnerAgreement $agreement): bool => $this->daysUntil($agreement->end_date, $today) <= 30)->count();
         }
         if ($financial && $agreementIds !== []) {
             $metrics += $this->financialMetrics($branchId, $agreementIds, $records, $sources);
@@ -109,17 +115,6 @@ final class Owner360Skill implements ZaakiyReadSkill
             suggestedFollowups: array_values(array_unique(array_slice($suggestions, 0, 5))),
             meta: ['result_type' => 'owner_360', 'branch_scoped' => true, 'financial_included' => $financial, 'record_count' => count($records)],
         );
-    }
-
-    private function currentTenantAgreements(int $branchId, array $propertyIds): Collection
-    {
-        if ($propertyIds === []) {
-            return collect();
-        }
-
-        return TenantAgreement::query()->forBranch($branchId)->whereIn('status', self::ACTIVE_STATUSES)
-            ->whereDate('start_date', '<=', now()->toDateString())->whereDate('end_date', '>=', now()->toDateString())
-            ->whereHas('properties', fn ($query) => $query->whereIn('properties.id', $propertyIds))->with('properties')->get();
     }
 
     private function financialMetrics(int $branchId, array $agreementIds, array &$records, array &$sources): array
@@ -160,14 +155,7 @@ final class Owner360Skill implements ZaakiyReadSkill
 
     private function paymentQuery(int $branchId, array $agreementIds)
     {
-        return DB::table('account_transactions as transactions')
-            ->join('account_transaction_allocations as allocations', 'allocations.account_transaction_id', '=', 'transactions.id')
-            ->join('owner_agreement_installments as installments', 'installments.id', '=', 'allocations.owner_agreement_installment_id')
-            ->where('transactions.branch_id', $branchId)->where('transactions.direction', 'outward')->where('transactions.status', 'posted')
-            ->where('allocations.branch_id', $branchId)->where('installments.branch_id', $branchId)
-            ->whereIn('installments.owner_agreement_id', $agreementIds)->whereNotNull('allocations.owner_agreement_installment_id')
-            ->select(['transactions.id', 'transactions.document_no', 'transactions.transaction_date', 'transactions.direction', 'transactions.payment_mode', 'transactions.amount', 'transactions.cheque_status'])
-            ->distinct();
+        return $this->payments->forAgreements($branchId, 'owner', $agreementIds);
     }
 
     private function ownerRecord(Customer $owner): array
@@ -214,9 +202,9 @@ final class Owner360Skill implements ZaakiyReadSkill
         return $id && $label ? ['type' => $type, 'id' => $id, 'label' => $label] : null;
     }
 
-    private function daysUntil($date): int
+    private function daysUntil($date, ?string $today = null): int
     {
-        return max(0, now()->startOfDay()->diffInDays($date, false));
+        return max(0, \Carbon\CarbonImmutable::parse($today ?? now()->toDateString())->startOfDay()->diffInDays($date, false));
     }
 
     private function uniqueNavigation(array $navigation): array

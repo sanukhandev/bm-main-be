@@ -56,7 +56,7 @@ class ZaakiyController extends Controller
 
             try {
                 if ($agenticEnabled) {
-                    $agentLoop->run($message, $resolvedThread, $user, $branch, $emit, $history);
+                    $agentLoop->run($message, $resolvedThread, $user, $branch, $emit);
 
                     return;
                 }

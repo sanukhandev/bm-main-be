@@ -154,7 +154,7 @@ class GeminiToolClient
     }
 
     /**
-     * Try primary and fallback models; if all models hit 429, retry up to 3 times with 3s delay.
+     * Try primary and fallback models with a small, bounded retry budget.
      *
      * @param  array<int, string>  $models
      * @param  array<string, mixed>  $payload
@@ -164,6 +164,8 @@ class GeminiToolClient
     {
         $rateLimitRetries = 0;
         $serverRetries = 0;
+        $maxRateLimitRetries = min(1, max(0, (int) config('services.gemini.rate_limit_retries', 1)));
+        $maxServerRetries = min(1, max(0, (int) config('services.gemini.server_retries', 1)));
         $rateLimitDelayMs = max(0, (int) config('services.gemini.rate_limit_retry_delay_ms', 3000));
         $lastResponse = null;
         $lastModel = $models[0] ?? 'gemini-flash-latest';
@@ -229,7 +231,7 @@ class GeminiToolClient
                 }
             }
 
-            if ($sawRateLimit && $rateLimitRetries < 3) {
+            if ($sawRateLimit && $rateLimitRetries < $maxRateLimitRetries) {
                 $rateLimitRetries++;
                 Log::info('Zaakiy Gemini API rate limited (429); retrying.', [
                     'models' => $models,
@@ -243,7 +245,7 @@ class GeminiToolClient
                 continue;
             }
 
-            if ($sawTransientServerError && $serverRetries < 1) {
+            if ($sawTransientServerError && $serverRetries < $maxServerRetries) {
                 $serverRetries++;
                 usleep(400_000);
 
