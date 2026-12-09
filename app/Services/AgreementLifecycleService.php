@@ -174,8 +174,10 @@ class AgreementLifecycleService
         if (($type === 'tenant' && ! $agreement->tenant) || ($type === 'owner' && ! $agreement->owner) || $agreement->properties()->count() === 0) {
             throw new ApiException('AGREEMENT_INCOMPLETE', 'The agreement must have an active party and at least one property.', 422);
         }
-        $installments = DB::table($type === 'owner' ? 'owner_agreement_installments' : 'tenant_agreement_installments')->where($type === 'owner' ? 'owner_agreement_id' : 'tenant_agreement_id', $agreement->id)->get(['amount']);
-        if ($installments->count() !== (int) $agreement->payment_count || Money::toCents($installments->sum(fn ($row) => (string) $row->amount)) !== Money::toCents((string) $agreement->total_amount)) {
+        $installments = DB::table($type === 'owner' ? 'owner_agreement_installments' : 'tenant_agreement_installments')->where($type === 'owner' ? 'owner_agreement_id' : 'tenant_agreement_id', $agreement->id)->get(['amount', 'category']);
+        $countedLines = $type === 'owner' ? $installments->where('category', 'rent') : $installments;
+        $scheduledTotalCents = $countedLines->sum(fn ($row) => Money::toCents((string) $row->amount));
+        if ($countedLines->count() !== (int) $agreement->payment_count || $scheduledTotalCents !== Money::toCents((string) $agreement->total_amount)) {
             throw new ApiException('AGREEMENT_SCHEDULE_MISMATCH', 'The installment schedule does not reconcile with the agreement total.', 422);
         }
         if ($type === 'tenant') {

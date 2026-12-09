@@ -57,10 +57,7 @@ class StoreOwnerAgreementRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
-            if (count($this->input('installments', [])) !== (int) $this->input('payment_count')) {
-                $validator->errors()->add('installments', 'Installment schedule must match the number of installments.');
-            }
-            $this->validateInstallmentSchedule($validator, (int) $this->input('payment_count'), $this->input('total_amount'), $this->input('start_date'), $this->input('end_date'));
+            $this->validateInstallmentSchedule($validator, (int) $this->input('payment_count'), $this->input('total_amount'), $this->input('start_date'), $this->input('end_date'), true);
         });
     }
 }
