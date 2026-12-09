@@ -80,6 +80,7 @@ class PropertyController extends Controller
         unset($data['rooms']);
         $this->ensureOwnerRole($branchContext->id(), $data['owner_customer_id']);
         $data['property_code'] ??= $this->propertyCode($branchContext->branch(), $data);
+        $data['name'] = ($data['name'] ?? null) ?: $this->propertyName($data);
         $property = DB::transaction(function () use ($data, $rooms, $branchContext): Property {
             $property = new Property($data);
             $property->forceFill(['branch_id' => $branchContext->id(), 'status' => 'active'])->save();
@@ -112,6 +113,16 @@ class PropertyController extends Controller
         }, $parts))));
     }
 
+    private function propertyName(array $data, ?Property $property = null): string
+    {
+        $building = $data['building_name'] ?? $property?->building_name;
+        $unit = array_key_exists('unit_number', $data) ? $data['unit_number'] : $property?->unit_number;
+
+        $parts = array_filter([$building, $unit], fn ($value): bool => $value !== null && trim((string) $value) !== '');
+
+        return implode(' - ', $parts) ?: ($property?->property_code ?? $data['property_code']);
+    }
+
     public function show(Property $property): PropertyResource
     {
         Gate::authorize('view', $property);
@@ -137,6 +148,9 @@ class PropertyController extends Controller
         $data = $request->validated();
         $rooms = $data['rooms'] ?? null;
         unset($data['rooms']);
+        if (! ($data['name'] ?? null) && (array_key_exists('name', $data) || isset($data['building_name']) || isset($data['unit_number']))) {
+            $data['name'] = $this->propertyName($data, $property);
+        }
         $before = $property->only($this->auditFields());
         $before['rooms'] = $this->roomAuditState($property);
         DB::transaction(function () use ($data, $rooms, $property, $before): void {
@@ -173,7 +187,7 @@ class PropertyController extends Controller
 
     private function auditFields(): array
     {
-        return ['owner_customer_id', 'property_code', 'unit_number', 'plot_number', 'usage', 'property_type', 'name', 'building_name', 'landmark', 'state_or_emirate', 'area', 'status'];
+        return ['owner_customer_id', 'property_code', 'unit_number', 'plot_number', 'usage', 'property_type', 'name', 'building_name', 'landmark', 'state_or_emirate', 'area', 'utilities_paid_by', 'status'];
     }
 
     private function roomAuditState(Property $property): array

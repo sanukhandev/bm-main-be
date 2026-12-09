@@ -28,6 +28,7 @@ class PropertyResource extends JsonResource
             'state_or_emirate' => $this->state_or_emirate,
             'country_code' => $this->country_code,
             'area' => $this->area,
+            'utilities_paid_by' => $this->utilities_paid_by,
             'rooms' => PropertyRoomResource::collection($this->whenLoaded('rooms')),
             'rooms_count' => $this->whenCounted('rooms'),
             'status' => $this->status,
