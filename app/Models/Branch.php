@@ -14,6 +14,7 @@ class Branch extends Model
         'code',
         'name',
         'legal_name',
+        'license_id',
         'phone',
         'email',
         'address_line_1',
