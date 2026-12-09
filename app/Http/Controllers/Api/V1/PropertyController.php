@@ -22,6 +22,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class PropertyController extends Controller
@@ -30,7 +31,7 @@ class PropertyController extends Controller
     {
         Gate::authorize('viewAny', Property::class);
         $filters = $request->validated();
-        $query = Property::query()->forBranch($branchContext->id())->with('owner');
+        $query = Property::query()->forBranch($branchContext->id())->with('owner')->withCount('rooms');
 
         if (! empty($filters['search'])) {
             $search = $filters['search'];
@@ -59,7 +60,7 @@ class PropertyController extends Controller
             CarbonImmutable::parse($filters['end_date']),
             $filters['source_owner_agreement_id'] ?? null,
             $filters['exclude_tenant_agreement_id'] ?? null,
-        )->with('owner');
+        )->with('owner')->withCount('rooms');
 
         $query->when($filters['property_type'] ?? null, fn ($query, $value) => $query->where('property_type', $value));
         $query->when($filters['owner_customer_id'] ?? null, fn ($query, $value) => $query->where('owner_customer_id', $value));
@@ -75,14 +76,21 @@ class PropertyController extends Controller
     {
         Gate::authorize('create', Property::class);
         $data = $request->validated();
-        $data = $this->applyUtilityDetails($data);
+        $rooms = $data['rooms'] ?? [];
+        unset($data['rooms']);
         $this->ensureOwnerRole($branchContext->id(), $data['owner_customer_id']);
         $data['property_code'] ??= $this->propertyCode($branchContext->branch(), $data);
-        $property = new Property($data);
-        $property->forceFill(['branch_id' => $branchContext->id(), 'status' => 'active'])->save();
-        app(AuditService::class)->record('property.created', $property, null, $property->only($this->auditFields()), [], $branchContext->id());
+        $property = DB::transaction(function () use ($data, $rooms, $branchContext): Property {
+            $property = new Property($data);
+            $property->forceFill(['branch_id' => $branchContext->id(), 'status' => 'active'])->save();
+            $property->rooms()->createMany(array_map(fn (array $room): array => $room + ['branch_id' => $property->branch_id], $rooms));
+            $after = $property->only($this->auditFields());
+            $after['rooms'] = $this->roomAuditState($property);
+            app(AuditService::class)->record('property.created', $property, null, $after, [], $branchContext->id());
+            return $property;
+        });
 
-        return new PropertyResource($property->load('owner'));
+        return new PropertyResource($property->load(['owner', 'rooms']));
     }
 
     private function propertyCode(Branch $branch, array $data): string
@@ -108,7 +116,7 @@ class PropertyController extends Controller
     {
         Gate::authorize('view', $property);
 
-        return new PropertyResource($property->load('owner'));
+        return new PropertyResource($property->load(['owner', 'rooms']));
     }
 
     public function profile(Property $property, Request $request, PropertyProfileService $profileService): array
@@ -117,7 +125,7 @@ class PropertyController extends Controller
 
         return [
             'data' => [
-                'property' => (new PropertyResource($property->load('owner')))->resolve(),
+                'property' => (new PropertyResource($property->load(['owner', 'rooms'])))->resolve(),
                 'profile' => $profileService->build($property, $request->user()->hasPermission('accounts.view', $property->branch_id)),
             ],
         ];
@@ -127,12 +135,22 @@ class PropertyController extends Controller
     {
         Gate::authorize('update', $property);
         $data = $request->validated();
-        $data = $this->applyUtilityDetails($data, $property);
+        $rooms = $data['rooms'] ?? null;
+        unset($data['rooms']);
         $before = $property->only($this->auditFields());
-        $property->update($data);
-        app(AuditService::class)->record('property.updated', $property, $before, $property->only($this->auditFields()), [], $property->branch_id);
+        $before['rooms'] = $this->roomAuditState($property);
+        DB::transaction(function () use ($data, $rooms, $property, $before): void {
+            $property->update($data);
+            if ($rooms !== null) {
+                $property->rooms()->delete();
+                $property->rooms()->createMany(array_map(fn (array $room): array => $room + ['branch_id' => $property->branch_id], $rooms));
+            }
+            $after = $property->only($this->auditFields());
+            $after['rooms'] = $this->roomAuditState($property);
+            app(AuditService::class)->record('property.updated', $property, $before, $after, [], $property->branch_id);
+        });
 
-        return new PropertyResource($property->refresh()->load('owner'));
+        return new PropertyResource($property->refresh()->load(['owner', 'rooms']));
     }
 
     public function destroy(Property $property, AuditService $audit): Response
@@ -155,83 +173,12 @@ class PropertyController extends Controller
 
     private function auditFields(): array
     {
-        return ['owner_customer_id', 'property_code', 'unit_number', 'plot_number', 'usage', 'property_type', 'name', 'building_name', 'landmark', 'state_or_emirate', 'area', 'electricity_provider', 'electricity_account_number', 'cooling_provider', 'cooling_account_number', 'gas_provider', 'gas_connection_type', 'gas_connection_number', 'utility_details_json', 'status'];
+        return ['owner_customer_id', 'property_code', 'unit_number', 'plot_number', 'usage', 'property_type', 'name', 'building_name', 'landmark', 'state_or_emirate', 'area', 'status'];
     }
 
-    private function applyUtilityDetails(array $data, ?Property $property = null): array
+    private function roomAuditState(Property $property): array
     {
-        $legacyFields = ['electricity_provider', 'electricity_account_number', 'cooling_provider', 'cooling_account_number', 'gas_provider', 'gas_connection_type', 'gas_connection_number'];
-
-        if (array_key_exists('utility_details', $data)) {
-            $utilities = $this->normalizeUtilityDetails($data['utility_details'] ?? []);
-        } elseif (array_intersect(array_keys($data), $legacyFields) !== []) {
-            $utilities = $this->legacyUtilities($data, $property);
-        } else {
-            return $data;
-        }
-
-        $data['utility_details_json'] = $utilities === [] ? null : $utilities;
-        $byType = collect($utilities)->keyBy('type');
-        $electricity = $byType->get('electricity', []);
-        $cooling = $byType->get('cooling', []);
-        $gas = $byType->get('gas', []);
-        $data['electricity_provider'] = $electricity['provider'] ?? null;
-        $data['electricity_account_number'] = $electricity['account_number'] ?? null;
-        $data['cooling_provider'] = $cooling['provider'] ?? null;
-        $data['cooling_account_number'] = $cooling['account_number'] ?? null;
-        $data['gas_provider'] = $gas['provider'] ?? null;
-        $data['gas_connection_type'] = $gas['connection_type'] ?? null;
-        $data['gas_connection_number'] = $gas['connection_number'] ?? null;
-        unset($data['utility_details']);
-
-        return $data;
+        return $property->rooms()->orderBy('room_number')->get(['room_number', 'details', 'utilities'])->toArray();
     }
 
-    private function legacyUtilities(array $data, ?Property $property): array
-    {
-        $current = $property?->utilityDetails() ?? [];
-        $currentByType = collect($current)->keyBy('type');
-        $values = [
-            'electricity' => [
-                'provider' => $data['electricity_provider'] ?? $property?->electricity_provider,
-                'account_number' => $data['electricity_account_number'] ?? $property?->electricity_account_number,
-            ],
-            'cooling' => [
-                'provider' => $data['cooling_provider'] ?? $property?->cooling_provider,
-                'account_number' => $data['cooling_account_number'] ?? $property?->cooling_account_number,
-            ],
-            'gas' => [
-                'provider' => $data['gas_provider'] ?? $property?->gas_provider,
-                'connection_type' => $data['gas_connection_type'] ?? $property?->gas_connection_type,
-                'connection_number' => $data['gas_connection_number'] ?? $property?->gas_connection_number,
-            ],
-        ];
-
-        $utilities = collect($values)->map(function (array $details, string $type) use ($currentByType): array {
-            $details = array_filter($details, static fn ($value): bool => $value !== null && $value !== '');
-            if ($details === [] && $currentByType->has($type)) {
-                return $currentByType->get($type);
-            }
-
-            return ['type' => $type] + $details;
-        })->filter(fn (array $details): bool => count($details) > 1)->values()->all();
-
-        return array_merge($utilities, $currentByType->filter(fn (array $utility): bool => $utility['type'] === 'furniture')->values()->all());
-    }
-
-    private function normalizeUtilityDetails(array $utilities): array
-    {
-        return collect($utilities)->map(function (array $utility): array {
-            $normalized = ['type' => $utility['type']];
-            foreach (['provider', 'account_number', 'connection_type', 'connection_number', 'details'] as $field) {
-                if (isset($utility[$field]) && trim((string) $utility[$field]) !== '') {
-                    $normalized[$field] = trim((string) $utility[$field]);
-                }
-            }
-
-            return $normalized;
-        })->filter(function (array $utility): bool {
-            return $utility['type'] === 'furniture' ? isset($utility['details']) : count($utility) > 1;
-        })->values()->all();
-    }
 }

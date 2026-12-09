@@ -28,7 +28,7 @@ class TenantAgreementController extends Controller
     {
         Gate::authorize('viewAny', TenantAgreement::class);
         $filters = $request->validated();
-        $query = TenantAgreement::query()->forBranch($branchContext->id())->with(['tenant', 'properties']);
+        $query = TenantAgreement::query()->forBranch($branchContext->id())->with(['tenant', 'properties.rooms']);
         $this->applyFilters($query, $filters);
 
         return TenantAgreementResource::collection($query->paginate($filters['per_page'] ?? 25));
@@ -98,7 +98,7 @@ class TenantAgreementController extends Controller
             return $agreement;
         });
 
-        $resource = new TenantAgreementResource($agreement->load(['tenant', 'properties', 'installments.allocations.transaction']));
+        $resource = new TenantAgreementResource($agreement->load(['tenant', 'properties.rooms', 'installments.allocations.transaction']));
         if ($coverageOverride) {
             $resource->additional(['warnings' => [[
                 'code' => 'OWNER_AGREEMENT_COVERAGE_OVERRIDDEN',
@@ -113,7 +113,7 @@ class TenantAgreementController extends Controller
     {
         Gate::authorize('view', $tenantAgreement);
 
-        return new TenantAgreementResource($tenantAgreement->load(['tenant', 'properties', 'installments.allocations.transaction', 'disputes.comments', 'additionalPayments.accountTransaction']));
+        return new TenantAgreementResource($tenantAgreement->load(['tenant', 'properties.rooms', 'installments.allocations.transaction', 'disputes.comments', 'additionalPayments.accountTransaction']));
     }
 
     public function update(UpdateTenantAgreementRequest $request, TenantAgreement $tenantAgreement, BranchContext $branchContext, PropertyAvailabilityService $availability, AgreementScheduleService $schedules): TenantAgreementResource
@@ -171,7 +171,7 @@ class TenantAgreementController extends Controller
             );
         });
 
-        return new TenantAgreementResource($tenantAgreement->refresh()->load(['tenant', 'properties', 'installments.allocations.transaction']));
+        return new TenantAgreementResource($tenantAgreement->refresh()->load(['tenant', 'properties.rooms', 'installments.allocations.transaction']));
     }
 
     public function destroy(DeleteAgreementRequest $request, TenantAgreement $tenantAgreement, BranchContext $branchContext, AgreementLifecycleService $lifecycle): TenantAgreementResource
@@ -180,7 +180,7 @@ class TenantAgreementController extends Controller
         $action = in_array($tenantAgreement->status, ['draft', 'pending_approval', 'approved'], true) ? 'cancelled' : 'terminated';
         $tenantAgreement = $lifecycle->transition('tenant', $tenantAgreement->id, $branchContext->id(), $action, $request->validated()['reason'] ?? null, $request->user()->getAuthIdentifier());
 
-        return new TenantAgreementResource($tenantAgreement->refresh()->load(['tenant', 'properties']));
+        return new TenantAgreementResource($tenantAgreement->refresh()->load(['tenant', 'properties.rooms']));
     }
 
     private function applyFilters($query, array $filters): void
