@@ -56,8 +56,9 @@ trait ValidatesAgreementInstallments
             $validator->errors()->add('installments', 'Installment amounts must add up exactly to the agreement total.');
         }
 
+        $dateCheckedLines = $rentCountOnly ? $installments->where('category', 'rent') : $installments;
         $previousDate = null;
-        foreach ($installments as $line) {
+        foreach ($dateCheckedLines as $line) {
             $date = (string) $line['due_date'];
             if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
                 continue;
