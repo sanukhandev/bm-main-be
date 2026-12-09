@@ -160,10 +160,30 @@ class PropertyController extends Controller
         $before = $property->only($this->auditFields());
         $before['rooms'] = $this->roomAuditState($property);
         DB::transaction(function () use ($data, $rooms, $property, $before): void {
+            $property->newQuery()->whereKey($property->getKey())->lockForUpdate()->firstOrFail();
+            $existingRooms = $rooms === null ? collect() : $property->rooms()->lockForUpdate()->get();
+            $incomingRoomNumbers = collect($rooms ?? [])->map(fn (array $room) => mb_strtolower(trim($room['room_number'])));
+            $removedRoomIds = $existingRooms
+                ->filter(fn ($room) => ! $incomingRoomNumbers->contains(mb_strtolower(trim($room->room_number))))
+                ->pluck('id');
+            if ($removedRoomIds->isNotEmpty() && DB::table('tenant_agreement_property_rooms')->whereIn('property_room_id', $removedRoomIds)->exists()) {
+                throw new ApiException('PROPERTY_ROOM_IN_USE', 'A room linked to a tenant agreement cannot be removed. You can still update its details.', 409);
+            }
+
             $property->update($data);
             if ($rooms !== null) {
-                $property->rooms()->delete();
-                $property->rooms()->createMany(array_map(fn (array $room): array => $room + ['branch_id' => $property->branch_id], $rooms));
+                $existingByNumber = $existingRooms->keyBy(fn ($room) => mb_strtolower(trim($room->room_number)));
+                foreach ($rooms as $room) {
+                    $existing = $existingByNumber->get(mb_strtolower(trim($room['room_number'])));
+                    if ($existing) {
+                        $existing->update(['details' => $room['details'] ?? null, 'utilities' => $room['utilities'] ?? null]);
+                    } else {
+                        $property->rooms()->create($room + ['branch_id' => $property->branch_id]);
+                    }
+                }
+                if ($removedRoomIds->isNotEmpty()) {
+                    $property->rooms()->whereIn('id', $removedRoomIds)->delete();
+                }
             }
             $after = $property->only($this->auditFields());
             $after['rooms'] = $this->roomAuditState($property);

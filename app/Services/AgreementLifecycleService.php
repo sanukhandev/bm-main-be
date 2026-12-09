@@ -83,7 +83,7 @@ class AgreementLifecycleService
                     'room_ids' => DB::table('tenant_agreement_property_rooms')->where('tenant_agreement_id', $agreement->id)->where('property_id', $property->id)->pluck('property_room_id')->all(),
                 ])->all();
                 $this->availability($branchId)->lockProperties($branchId, array_column($properties, 'property_id'));
-                $this->availability($branchId)->assertOwnerCoverage($branchId, $properties, CarbonImmutable::parse($agreement->start_date), $newEnd);
+                $this->availability($branchId)->assertOwnerCoverage($branchId, $properties, CarbonImmutable::parse($agreement->start_date), $newEnd, true);
                 $this->availability($branchId)->assertAvailable($branchId, $properties, CarbonImmutable::parse($agreement->start_date), $newEnd, $agreement->id);
             }
 
@@ -130,7 +130,7 @@ class AgreementLifecycleService
             } else {
                 $properties = $source->properties()->get()->map(fn ($property) => ['property_id' => $property->id, 'source_owner_agreement_id' => $property->pivot->source_owner_agreement_id, 'room_ids' => DB::table('tenant_agreement_property_rooms')->where('tenant_agreement_id', $source->id)->where('property_id', $property->id)->pluck('property_room_id')->all()])->all();
                 $this->availability($branchId)->lockProperties($branchId, array_column($properties, 'property_id'));
-                $this->availability($branchId)->assertOwnerCoverage($branchId, $properties, $start, $end);
+                $this->availability($branchId)->assertOwnerCoverage($branchId, $properties, $start, $end, true);
                 $this->availability($branchId)->assertAvailable($branchId, $properties, $start, $end);
                 foreach ($properties as $property) {
                     $new->properties()->attach($property['property_id'], ['branch_id' => $branchId, 'source_owner_agreement_id' => $property['source_owner_agreement_id']]);
@@ -190,7 +190,7 @@ class AgreementLifecycleService
             $start = CarbonImmutable::parse($agreement->start_date);
             $end = CarbonImmutable::parse($agreement->end_date);
             $this->availability($branchId)->lockProperties($branchId, array_column($properties, 'property_id'));
-            $this->availability($branchId)->assertOwnerCoverage($branchId, $properties, $start, $end, (bool) $agreement->coverage_override);
+            $this->availability($branchId)->assertOwnerCoverage($branchId, $properties, $start, $end, true);
             $this->availability($branchId)->assertAvailable($branchId, $properties, $start, $end, $agreement->id);
         }
     }
