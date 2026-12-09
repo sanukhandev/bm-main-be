@@ -30,6 +30,7 @@ class OwnerAgreementResource extends JsonResource
                         'amount' => $installment->amount, 'paid_amount' => $installment->paid_amount, 'balance' => number_format((float) $installment->amount - (float) $installment->paid_amount, 2, '.', ''),
                         'payment_mode' => $installment->payment_mode, 'category' => $category, 'particulars' => $particulars, 'transaction_reference' => $this->reference($category, $particulars, 'outward'), 'direction' => 'outward', 'status' => $installment->status, 'notes' => $installment->notes, 'is_extra' => false,
                         'receipt' => $this->receiptFor($installment->allocations, $installment->status),
+                        'receipts' => $this->receiptsFor($installment->allocations),
                     ];
                 });
 
@@ -42,6 +43,7 @@ class OwnerAgreementResource extends JsonResource
                             'id' => 'extra-'.$line->id, 'installment_no' => 'extra-'.$line->id, 'due_date' => $line->due_date?->format('Y-m-d'), 'amount' => $line->amount, 'paid_amount' => '0.00', 'balance' => $line->amount,
                             'payment_mode' => $line->payment_mode, 'category' => $category, 'particulars' => $particulars, 'transaction_reference' => $this->reference($category, $particulars, $line->direction ?: 'outward'), 'direction' => $line->direction ?: 'outward', 'status' => $line->status, 'notes' => $particulars.' | '.$category, 'is_extra' => true,
                             'receipt' => $this->receiptForAdditional($line),
+                            'receipts' => $this->receiptsForAdditional($line),
                         ];
                     }))->values()
                     : $rows;
@@ -89,6 +91,43 @@ class OwnerAgreementResource extends JsonResource
         $transaction = $allocations->map->transaction->filter(fn ($transaction) => $transaction && $transaction->status?->value === 'posted')->sortByDesc('id')->first();
 
         return $transaction ? ['id' => $transaction->id, 'document_no' => $transaction->document_no, 'direction' => $transaction->direction?->value] : null;
+    }
+
+    private function receiptsFor($allocations): array
+    {
+        return $allocations->map->transaction
+            ->filter(fn ($transaction) => $transaction && in_array($transaction->status?->value, ['posted', 'void'], true))
+            ->unique('id')->sortBy('id')->map(fn ($transaction) => $this->receiptDetails($transaction))->values()->all();
+    }
+
+    private function receiptsForAdditional($line): array
+    {
+        $transaction = $line->accountTransaction;
+
+        return $transaction && in_array($transaction->status?->value, ['posted', 'void'], true)
+            ? [$this->receiptDetails($transaction)]
+            : [];
+    }
+
+    private function receiptDetails($transaction): array
+    {
+        return [
+            'id' => $transaction->id,
+            'document_no' => $transaction->document_no,
+            'direction' => $transaction->direction?->value,
+            'transaction_date' => $transaction->transaction_date?->format('Y-m-d'),
+            'payment_mode' => $transaction->payment_mode?->value,
+            'amount' => $transaction->amount,
+            'remarks' => $transaction->remarks,
+            'status' => $transaction->status?->value,
+            'voided_at' => $transaction->voided_at?->toIso8601String(),
+            'void_reason' => $transaction->void_reason,
+            'cheque_no' => $transaction->cheque_no,
+            'cheque_date' => $transaction->cheque_date?->format('Y-m-d'),
+            'bank_name' => $transaction->bank_name,
+            'bank_reference' => $transaction->bank_reference,
+            'transfer_date' => $transaction->transfer_date?->format('Y-m-d'),
+        ];
     }
 
     private function receiptForAdditional($line): ?array
