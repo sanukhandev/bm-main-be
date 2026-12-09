@@ -11,9 +11,9 @@ use Illuminate\Support\Facades\DB;
 
 class PropertyAvailabilityService
 {
-    public const BLOCKING_TENANT_STATUSES = ['pending_approval', 'approved', 'commenced', 'on_hold'];
+    public const BLOCKING_TENANT_STATUSES = ['draft', 'pending_approval', 'approved', 'commenced', 'on_hold'];
 
-    public const NON_BLOCKING_TENANT_STATUSES = ['draft', 'cancelled', 'terminated', 'expired'];
+    public const NON_BLOCKING_TENANT_STATUSES = ['cancelled', 'terminated', 'expired'];
 
     public const NON_USABLE_OWNER_STATUSES = ['cancelled', 'terminated', 'expired'];
 
@@ -95,13 +95,15 @@ class PropertyAvailabilityService
                 ->whereNotIn('owners.status', self::NON_USABLE_OWNER_STATUSES)->when($sourceOwnerAgreementId, fn ($q) => $q->where('coverage.owner_agreement_id', $sourceOwnerAgreementId));
         });
         $query->where(function ($available) use ($branchId, $startDate, $endDate, $excludeTenantAgreementId): void {
-            $available->whereNotExists(fn ($busy) => $busy->selectRaw('1')->from('tenant_agreement_properties as occupancy')
+            $available->where(function ($wholeUnit) use ($branchId, $startDate, $endDate, $excludeTenantAgreementId): void {
+                $wholeUnit->whereNotExists(fn ($rooms) => $rooms->selectRaw('1')->from('property_rooms')->whereColumn('property_rooms.property_id', 'properties.id'))
+                    ->whereNotExists(fn ($busy) => $busy->selectRaw('1')->from('tenant_agreement_properties as occupancy')
                 ->join('tenant_agreements as tenants', 'tenants.id', '=', 'occupancy.tenant_agreement_id')->whereColumn('occupancy.property_id', 'properties.id')
                 ->where('occupancy.branch_id', $branchId)->where('tenants.branch_id', $branchId)->whereNull('tenants.deleted_at')->whereIn('tenants.status', self::BLOCKING_TENANT_STATUSES)
                 ->when($excludeTenantAgreementId, fn ($q) => $q->where('tenants.id', '!=', $excludeTenantAgreementId))
                 ->where('tenants.start_date', '<=', $endDate->toDateString())->where('tenants.end_date', '>=', $startDate->toDateString())
-                ->whereNotExists(fn ($assigned) => $assigned->selectRaw('1')->from('tenant_agreement_property_rooms as rooms')->whereColumn('rooms.tenant_agreement_id', 'occupancy.tenant_agreement_id')->whereColumn('rooms.property_id', 'occupancy.property_id')))
-                ->orWhere(function ($roomsAvailable) use ($branchId, $startDate, $endDate, $excludeTenantAgreementId): void {
+                ->whereNotExists(fn ($assigned) => $assigned->selectRaw('1')->from('tenant_agreement_property_rooms as rooms')->whereColumn('rooms.tenant_agreement_id', 'occupancy.tenant_agreement_id')->whereColumn('rooms.property_id', 'occupancy.property_id')));
+            })->orWhere(function ($roomsAvailable) use ($branchId, $startDate, $endDate, $excludeTenantAgreementId): void {
                     $roomsAvailable->whereExists(fn ($rooms) => $rooms->selectRaw('1')->from('property_rooms')->whereColumn('property_rooms.property_id', 'properties.id'))
                         ->whereNotExists(fn ($whole) => $whole->selectRaw('1')->from('tenant_agreement_properties as occupancy')->join('tenant_agreements as tenants', 'tenants.id', '=', 'occupancy.tenant_agreement_id')
                             ->whereColumn('occupancy.property_id', 'properties.id')->where('occupancy.branch_id', $branchId)->where('tenants.branch_id', $branchId)->whereNull('tenants.deleted_at')

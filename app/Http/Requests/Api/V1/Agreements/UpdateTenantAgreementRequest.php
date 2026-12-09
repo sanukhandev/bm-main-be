@@ -71,6 +71,7 @@ class UpdateTenantAgreementRequest extends FormRequest
                 $this->input('total_amount', $agreement?->total_amount),
                 $this->input('start_date', $agreement?->start_date?->format('Y-m-d')),
                 $this->input('end_date', $agreement?->end_date?->format('Y-m-d')),
+                true,
             );
         });
     }

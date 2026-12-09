@@ -179,7 +179,7 @@ class AgreementLifecycleService
             throw new ApiException('AGREEMENT_INCOMPLETE', 'The agreement must have an active party and at least one property.', 422);
         }
         $installments = DB::table($type === 'owner' ? 'owner_agreement_installments' : 'tenant_agreement_installments')->where($type === 'owner' ? 'owner_agreement_id' : 'tenant_agreement_id', $agreement->id)->get(['amount', 'category', 'due_date', 'particulars']);
-        $countedLines = $type === 'owner' ? $installments->where('category', 'rent') : $installments;
+        $countedLines = $installments->where('category', 'rent');
         $scheduledTotalCents = $countedLines->sum(fn ($row) => Money::toCents((string) $row->amount));
         $hasIncompleteLine = $installments->contains(fn ($line) => blank($line->due_date) || blank($line->particulars) || Money::toCents((string) $line->amount) <= 0);
         if ($hasIncompleteLine || $countedLines->count() !== (int) $agreement->payment_count || $scheduledTotalCents !== Money::toCents((string) $agreement->total_amount)) {
