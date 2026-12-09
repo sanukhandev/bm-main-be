@@ -28,6 +28,8 @@ class UpdateTenantAgreementRequest extends FormRequest
             'properties' => ['sometimes', 'array', 'min:1'],
             'properties.*.property_id' => ['required', 'integer', 'distinct', Rule::exists('properties', 'id')->where(fn ($query) => $query->where('branch_id', $branchId)->where('status', 'active'))],
             'properties.*.source_owner_agreement_id' => ['required', 'integer', Rule::exists('owner_agreements', 'id')->where(fn ($query) => $query->where('branch_id', $branchId))],
+            'properties.*.room_ids' => ['sometimes', 'array', 'min:1'],
+            'properties.*.room_ids.*' => ['integer', 'distinct', Rule::exists('property_rooms', 'id')->where(fn ($query) => $query->where('branch_id', $branchId))],
             'start_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'end_date' => ['sometimes', 'required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'total_amount' => ['sometimes', 'required', 'numeric', 'min:0', 'decimal:0,2'],

@@ -80,10 +80,11 @@ class AgreementLifecycleService
                 $properties = $agreement->properties()->get()->map(fn ($property) => [
                     'property_id' => $property->id,
                     'source_owner_agreement_id' => $property->pivot->source_owner_agreement_id,
+                    'room_ids' => DB::table('tenant_agreement_property_rooms')->where('tenant_agreement_id', $agreement->id)->where('property_id', $property->id)->pluck('property_room_id')->all(),
                 ])->all();
                 $this->availability($branchId)->lockProperties($branchId, array_column($properties, 'property_id'));
                 $this->availability($branchId)->assertOwnerCoverage($branchId, $properties, CarbonImmutable::parse($agreement->start_date), $newEnd);
-                $this->availability($branchId)->assertAvailable($branchId, array_column($properties, 'property_id'), CarbonImmutable::parse($agreement->start_date), $newEnd, $agreement->id);
+                $this->availability($branchId)->assertAvailable($branchId, $properties, CarbonImmutable::parse($agreement->start_date), $newEnd, $agreement->id);
             }
 
             $from = $agreement->status;
@@ -127,12 +128,15 @@ class AgreementLifecycleService
                 $properties = $source->properties()->pluck('properties.id')->all();
                 $new->properties()->attach($properties, ['branch_id' => $branchId, 'owner_customer_id' => $source->owner_customer_id]);
             } else {
-                $properties = $source->properties()->get()->map(fn ($property) => ['property_id' => $property->id, 'source_owner_agreement_id' => $property->pivot->source_owner_agreement_id])->all();
+                $properties = $source->properties()->get()->map(fn ($property) => ['property_id' => $property->id, 'source_owner_agreement_id' => $property->pivot->source_owner_agreement_id, 'room_ids' => DB::table('tenant_agreement_property_rooms')->where('tenant_agreement_id', $source->id)->where('property_id', $property->id)->pluck('property_room_id')->all()])->all();
                 $this->availability($branchId)->lockProperties($branchId, array_column($properties, 'property_id'));
                 $this->availability($branchId)->assertOwnerCoverage($branchId, $properties, $start, $end);
-                $this->availability($branchId)->assertAvailable($branchId, array_column($properties, 'property_id'), $start, $end);
+                $this->availability($branchId)->assertAvailable($branchId, $properties, $start, $end);
                 foreach ($properties as $property) {
                     $new->properties()->attach($property['property_id'], ['branch_id' => $branchId, 'source_owner_agreement_id' => $property['source_owner_agreement_id']]);
+                    foreach ($property['room_ids'] as $roomId) {
+                        DB::table('tenant_agreement_property_rooms')->insert(['branch_id' => $branchId, 'tenant_agreement_id' => $new->id, 'property_id' => $property['property_id'], 'property_room_id' => $roomId, 'created_at' => now(), 'updated_at' => now()]);
+                    }
                 }
             }
             $schedules->create($type, $new->id, $branchId, $new->start_date->format('Y-m-d'), $new->end_date->format('Y-m-d'), $new->payment_count, $new->total_amount, $new->payment_frequency ?: 'monthly', $new->payment_mode);
@@ -182,12 +186,12 @@ class AgreementLifecycleService
             throw new ApiException('AGREEMENT_SCHEDULE_MISMATCH', 'The installment schedule does not reconcile with the agreement total.', 422);
         }
         if ($type === 'tenant') {
-            $properties = $agreement->properties()->get()->map(fn ($property) => ['property_id' => $property->id, 'source_owner_agreement_id' => $property->pivot->source_owner_agreement_id])->all();
+            $properties = $agreement->properties()->get()->map(fn ($property) => ['property_id' => $property->id, 'source_owner_agreement_id' => $property->pivot->source_owner_agreement_id, 'room_ids' => DB::table('tenant_agreement_property_rooms')->where('tenant_agreement_id', $agreement->id)->where('property_id', $property->id)->pluck('property_room_id')->all()])->all();
             $start = CarbonImmutable::parse($agreement->start_date);
             $end = CarbonImmutable::parse($agreement->end_date);
             $this->availability($branchId)->lockProperties($branchId, array_column($properties, 'property_id'));
             $this->availability($branchId)->assertOwnerCoverage($branchId, $properties, $start, $end, (bool) $agreement->coverage_override);
-            $this->availability($branchId)->assertAvailable($branchId, array_column($properties, 'property_id'), $start, $end, $agreement->id);
+            $this->availability($branchId)->assertAvailable($branchId, $properties, $start, $end, $agreement->id);
         }
     }
 

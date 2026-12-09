@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class TenantAgreement extends Model
@@ -58,6 +59,12 @@ class TenantAgreement extends Model
         return $this->belongsToMany(Property::class, 'tenant_agreement_properties')
             ->withPivot(['branch_id', 'source_owner_agreement_id'])
             ->withTimestamps();
+    }
+
+    public function leasedRooms(): BelongsToMany
+    {
+        return $this->belongsToMany(PropertyRoom::class, 'tenant_agreement_property_rooms', 'tenant_agreement_id', 'property_room_id')
+            ->withPivot(['branch_id', 'property_id'])->withTimestamps();
     }
 
     public function installments(): HasMany

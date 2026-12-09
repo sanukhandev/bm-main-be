@@ -30,6 +30,7 @@ class PropertyResource extends JsonResource
             'area' => $this->area,
             'utilities_paid_by' => $this->utilities_paid_by,
             'rooms' => PropertyRoomResource::collection($this->whenLoaded('rooms')),
+            'available_room_ids' => $this->when(array_key_exists('available_room_ids', $this->resource->getAttributes()), $this->available_room_ids),
             'rooms_count' => $this->whenCounted('rooms'),
             'status' => $this->status,
             'notes' => $this->notes,

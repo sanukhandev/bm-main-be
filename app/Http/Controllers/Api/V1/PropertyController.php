@@ -60,7 +60,7 @@ class PropertyController extends Controller
             CarbonImmutable::parse($filters['end_date']),
             $filters['source_owner_agreement_id'] ?? null,
             $filters['exclude_tenant_agreement_id'] ?? null,
-        )->with('owner')->withCount('rooms');
+        )->with(['owner', 'rooms'])->withCount('rooms');
 
         $query->when($filters['property_type'] ?? null, fn ($query, $value) => $query->where('property_type', $value));
         $query->when($filters['owner_customer_id'] ?? null, fn ($query, $value) => $query->where('owner_customer_id', $value));
@@ -69,7 +69,13 @@ class PropertyController extends Controller
             ->orWhereRaw("property_code LIKE ? ESCAPE '!'", [SqlLike::contains($value)])
             ->orWhereRaw("unit_number LIKE ? ESCAPE '!'", [SqlLike::contains($value)])));
 
-        return PropertyResource::collection($query->orderBy('name')->paginate($filters['per_page'] ?? 25));
+        $properties = $query->orderBy('name')->paginate($filters['per_page'] ?? 25);
+        foreach ($properties as $property) {
+            $property->setAttribute('available_room_ids', $availability->availableRoomIds(
+                $branchContext->id(), $property->id, CarbonImmutable::parse($filters['start_date']), CarbonImmutable::parse($filters['end_date']), $filters['exclude_tenant_agreement_id'] ?? null,
+            ));
+        }
+        return PropertyResource::collection($properties);
     }
 
     public function store(StorePropertyRequest $request, BranchContext $branchContext): PropertyResource

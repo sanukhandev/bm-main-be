@@ -22,6 +22,7 @@ class TenantAgreementResource extends JsonResource
             'properties' => $this->whenLoaded('properties', fn () => $this->properties->map(fn ($property) => [
                 'property_id' => $property->id,
                 'source_owner_agreement_id' => $property->pivot->source_owner_agreement_id,
+                'room_ids' => $this->whenLoaded('leasedRooms', fn () => $this->leasedRooms->where('pivot.property_id', $property->id)->pluck('id')->values()),
                 'property' => new PropertyResource($property),
             ])->values()),
             'installments' => $this->when($financial, fn () => $this->whenLoaded('installments', function () {
