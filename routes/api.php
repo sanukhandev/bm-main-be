@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\V1\UserActivityController;
 use App\Http\Controllers\Api\V1\ZaakiyActionController;
 use App\Http\Controllers\Api\V1\ZaakiyController;
 use App\Http\Controllers\Api\V1\ZaakiyMetricsController;
+use App\Http\Controllers\Api\V1\ZaakiyLiveTokenController;
 use App\Http\Controllers\Api\V1\ZaakiySpeechController;
 use App\Http\Controllers\Api\V1\ZaakiyTranscriptionController;
 use App\Http\Controllers\Api\V1\ZaakiyThreadController;
@@ -63,6 +64,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/dashboard/operational', [DashboardController::class, 'operational']);
         Route::post('/ai/zaakiy/chat', [ZaakiyController::class, 'chat'])->middleware('throttle:ai');
         Route::post('/ai/zaakiy/speech', [ZaakiySpeechController::class, 'synthesize'])->middleware('throttle:ai');
+        Route::post('/ai/zaakiy/live-token', [ZaakiyLiveTokenController::class, 'create'])->middleware('throttle:ai');
         Route::post('/ai/zaakiy/transcribe', [ZaakiyTranscriptionController::class, 'transcribe'])->middleware('throttle:ai');
         Route::get('/ai/zaakiy/threads', [ZaakiyThreadController::class, 'index']);
         Route::get('/ai/zaakiy/threads/{thread}', [ZaakiyThreadController::class, 'show']);
