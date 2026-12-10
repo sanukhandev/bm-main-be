@@ -20,11 +20,11 @@ use App\Http\Controllers\Api\V1\TenantAgreementController;
 use App\Http\Controllers\Api\V1\UserActivityController;
 use App\Http\Controllers\Api\V1\ZaakiyActionController;
 use App\Http\Controllers\Api\V1\ZaakiyController;
-use App\Http\Controllers\Api\V1\ZaakiyMetricsController;
 use App\Http\Controllers\Api\V1\ZaakiyLiveTokenController;
+use App\Http\Controllers\Api\V1\ZaakiyMetricsController;
 use App\Http\Controllers\Api\V1\ZaakiySpeechController;
-use App\Http\Controllers\Api\V1\ZaakiyTranscriptionController;
 use App\Http\Controllers\Api\V1\ZaakiyThreadController;
+use App\Http\Controllers\Api\V1\ZaakiyTranscriptionController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {

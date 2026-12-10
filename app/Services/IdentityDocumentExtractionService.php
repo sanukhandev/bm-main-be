@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Exceptions\ApiException;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 
 class IdentityDocumentExtractionService

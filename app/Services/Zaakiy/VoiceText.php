@@ -23,6 +23,7 @@ final class VoiceText
     public static function clean(string $text): ?string
     {
         $text = trim(preg_replace('/\s+/u', ' ', strip_tags($text)) ?? '');
+
         return $text === '' ? null : mb_substr($text, 0, 500);
     }
 
@@ -37,6 +38,7 @@ final class VoiceText
 
         $sentences = preg_split('/(?<=[.!?؟])\s+/u', $text, 3, PREG_SPLIT_NO_EMPTY) ?: [];
         $summary = self::clean(implode(' ', array_slice($sentences, 0, 2)));
+
         return $summary !== null && mb_strlen($summary) <= 500 ? $summary : mb_substr($text, 0, 497).'…';
     }
 }

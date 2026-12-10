@@ -14,6 +14,7 @@ final class VoiceTextStream
     {
         if ($this->voiceMode) {
             $this->voiceText .= $text;
+
             return '';
         }
 
@@ -24,6 +25,7 @@ final class VoiceTextStream
             $this->voiceText = substr($this->pending, $position + strlen(VoiceText::MARKER));
             $this->pending = '';
             $this->voiceMode = true;
+
             return $visible;
         }
 
@@ -34,6 +36,7 @@ final class VoiceTextStream
 
         $visible = substr($this->pending, 0, $safeLength);
         $this->pending = substr($this->pending, $safeLength);
+
         return $visible;
     }
 

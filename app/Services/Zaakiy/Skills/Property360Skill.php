@@ -11,6 +11,7 @@ use App\Services\Zaakiy\EntityResolver;
 use App\Services\Zaakiy\IntentFrame;
 use App\Services\Zaakiy\ZaakiyExecutionContext;
 use App\Services\Zaakiy\ZaakiyReadSkill;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 final class Property360Skill implements ZaakiyReadSkill
@@ -47,7 +48,9 @@ final class Property360Skill implements ZaakiyReadSkill
         $currentOccupancy = $this->occupancy->currentByProperty($branchId, $today)->where('links.property_id', $property->id)->first();
         $occupiedRoomCount = $this->occupancy->occupiedRoomCount($roomTotal, (int) ($currentOccupancy->occupied_room_count ?? 0), (int) ($currentOccupancy->whole_unit_count ?? 0));
         $occupancyStatus = $this->occupancy->status($roomTotal, $occupiedRoomCount, (int) ($currentOccupancy->whole_unit_count ?? 0));
-        if ($occupancyStatus === 'vacant' && $futureTenant) $occupancyStatus = 'future_occupied';
+        if ($occupancyStatus === 'vacant' && $futureTenant) {
+            $occupancyStatus = 'future_occupied';
+        }
         $workOrders = DB::table('work_orders')
             ->where('branch_id', $branchId)
             ->where('property_id', $property->id)
@@ -224,7 +227,7 @@ final class Property360Skill implements ZaakiyReadSkill
 
     private function daysUntil($date, string $today): int
     {
-        return max(0, \Carbon\CarbonImmutable::parse($today)->startOfDay()->diffInDays($date, false));
+        return max(0, CarbonImmutable::parse($today)->startOfDay()->diffInDays($date, false));
     }
 
     private function source(string $type, ?int $id, ?string $label): ?array

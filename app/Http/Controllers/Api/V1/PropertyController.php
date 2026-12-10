@@ -22,8 +22,8 @@ use App\Support\SqlLike;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 
 class PropertyController extends Controller
@@ -67,8 +67,12 @@ class PropertyController extends Controller
         foreach (['building_name', 'unit_number', 'plot_number', 'landmark', 'city', 'state_or_emirate', 'country_code', 'utilities_paid_by'] as $field) {
             $query->when($filters[$field] ?? null, fn ($query, $value) => $query->where('properties.'.$field, $value));
         }
-        if (isset($filters['area_min'])) $query->where('properties.area', '>=', $filters['area_min']);
-        if (isset($filters['area_max'])) $query->where('properties.area', '<=', $filters['area_max']);
+        if (isset($filters['area_min'])) {
+            $query->where('properties.area', '>=', $filters['area_min']);
+        }
+        if (isset($filters['area_max'])) {
+            $query->where('properties.area', '<=', $filters['area_max']);
+        }
         $query->when($filters['occupancy_status'] ?? null, function ($query, string $value): void {
             $rooms = 'COALESCE(room_totals.total_room_count, 0)';
             $whole = 'COALESCE(current_occupancy.whole_unit_count, 0)';
@@ -97,7 +101,9 @@ class PropertyController extends Controller
 
     private function currentAgreementSummaries(int $branchId, string $today, array $propertyIds): array
     {
-        if ($propertyIds === []) return [];
+        if ($propertyIds === []) {
+            return [];
+        }
 
         return DB::table('tenant_agreement_properties as links')
             ->join('tenant_agreements as agreements', function ($join) use ($branchId): void {
@@ -151,6 +157,7 @@ class PropertyController extends Controller
                 $branchContext->id(), $property->id, CarbonImmutable::parse($filters['start_date']), CarbonImmutable::parse($filters['end_date']), $filters['exclude_tenant_agreement_id'] ?? null,
             ));
         }
+
         return PropertyResource::collection($properties);
     }
 
@@ -170,6 +177,7 @@ class PropertyController extends Controller
             $after = $property->only($this->auditFields());
             $after['rooms'] = $this->roomAuditState($property);
             app(AuditService::class)->record('property.created', $property, null, $after, [], $branchContext->id());
+
             return $property;
         });
 
@@ -296,5 +304,4 @@ class PropertyController extends Controller
     {
         return $property->rooms()->orderBy('room_number')->get(['room_number', 'details', 'utilities'])->toArray();
     }
-
 }

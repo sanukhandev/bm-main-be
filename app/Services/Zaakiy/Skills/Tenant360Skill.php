@@ -4,9 +4,9 @@ namespace App\Services\Zaakiy\Skills;
 
 use App\Models\Customer;
 use App\Models\TenantAgreement;
+use App\Services\Zaakiy\AgreementPaymentQuery;
 use App\Services\Zaakiy\DTOs\ZaakiySkillResult;
 use App\Services\Zaakiy\EntityResolver;
-use App\Services\Zaakiy\AgreementPaymentQuery;
 use App\Services\Zaakiy\IntentFrame;
 use App\Services\Zaakiy\ZaakiyExecutionContext;
 use App\Services\Zaakiy\ZaakiyReadSkill;

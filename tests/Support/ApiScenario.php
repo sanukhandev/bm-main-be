@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -112,7 +113,7 @@ trait ApiScenario
     {
         $baseCents = $totalAmount !== null ? intdiv((int) round(((float) $totalAmount) * 100), $count) : null;
         $remainderCents = $totalAmount !== null ? ((int) round(((float) $totalAmount) * 100)) - ($baseCents * $count) : 0;
-        $start = $startDate !== null ? \Carbon\CarbonImmutable::parse($startDate) : null;
+        $start = $startDate !== null ? CarbonImmutable::parse($startDate) : null;
 
         return array_map(function (int $number) use ($count, $baseCents, $remainderCents, $start): array {
             $line = [

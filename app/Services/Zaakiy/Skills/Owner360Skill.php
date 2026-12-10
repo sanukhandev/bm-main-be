@@ -5,14 +5,14 @@ namespace App\Services\Zaakiy\Skills;
 use App\Models\Customer;
 use App\Models\OwnerAgreement;
 use App\Models\Property;
-use App\Models\TenantAgreement;
 use App\Services\PropertyOccupancyService;
+use App\Services\Zaakiy\AgreementPaymentQuery;
 use App\Services\Zaakiy\DTOs\ZaakiySkillResult;
 use App\Services\Zaakiy\EntityResolver;
-use App\Services\Zaakiy\AgreementPaymentQuery;
 use App\Services\Zaakiy\IntentFrame;
 use App\Services\Zaakiy\ZaakiyExecutionContext;
 use App\Services\Zaakiy\ZaakiyReadSkill;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 final class Owner360Skill implements ZaakiyReadSkill
@@ -204,7 +204,7 @@ final class Owner360Skill implements ZaakiyReadSkill
 
     private function daysUntil($date, ?string $today = null): int
     {
-        return max(0, \Carbon\CarbonImmutable::parse($today ?? now()->toDateString())->startOfDay()->diffInDays($date, false));
+        return max(0, CarbonImmutable::parse($today ?? now()->toDateString())->startOfDay()->diffInDays($date, false));
     }
 
     private function uniqueNavigation(array $navigation): array
