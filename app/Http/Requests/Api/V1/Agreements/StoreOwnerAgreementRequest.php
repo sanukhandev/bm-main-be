@@ -35,8 +35,8 @@ class StoreOwnerAgreementRequest extends FormRequest
             'payment_mode' => ['required', 'in:cash,cheque,bank_transfer'],
             'installments' => ['required', 'array'],
             'installments.*.installment_no' => ['required', 'integer', 'distinct', 'min:1'],
-            'installments.*.due_date' => ['sometimes', 'date_format:Y-m-d'],
-            'installments.*.amount' => ['sometimes', 'numeric', 'min:0.01', 'decimal:0,2'],
+            'installments.*.due_date' => ['required', 'date_format:Y-m-d'],
+            'installments.*.amount' => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
             'installments.*.category' => ['required', 'in:rent,security,commission'],
             'installments.*.particulars' => ['required', 'string', 'max:255'],
             'terms_text' => ['nullable', 'string'],
@@ -57,10 +57,7 @@ class StoreOwnerAgreementRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
-            if (count($this->input('installments', [])) !== (int) $this->input('payment_count')) {
-                $validator->errors()->add('installments', 'Installment schedule must match the number of installments.');
-            }
-            $this->validateInstallmentSchedule($validator, (int) $this->input('payment_count'), $this->input('total_amount'), $this->input('start_date'), $this->input('end_date'));
+            $this->validateInstallmentSchedule($validator, (int) $this->input('payment_count'), $this->input('total_amount'), $this->input('start_date'), $this->input('end_date'), true);
         });
     }
 }

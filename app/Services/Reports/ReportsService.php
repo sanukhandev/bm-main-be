@@ -32,21 +32,70 @@ class ReportsService
 
     public function expiry(Request $request, BranchContext $context): array
     {
-        $to = $request->query('date_to', now()->addDays(30)->toDateString());
-        $from = $request->query('date_from');
+        $to = $request->query('date_to') ?: now()->addDays(30)->toDateString();
+        $from = $request->query('date_from') ?: null;
         $types = $request->query('agreement_type', 'all');
-        $rows = collect();
+        $queries = [];
 
         if ($types !== 'tenant') {
-            $rows = $rows->merge($this->expiryRows(OwnerAgreement::query()->with(['owner', 'properties'])->where('branch_id', $context->id()), 'owner', $from, $to, $request));
+            $queries[] = $this->expiryQuery('owner', 'owner_agreements', 'owner_customer_id', $context->id(), $from, $to, $request);
         }
         if ($types !== 'owner') {
-            $rows = $rows->merge($this->expiryRows(TenantAgreement::query()->with(['tenant', 'properties'])->where('branch_id', $context->id()), 'tenant', $from, $to, $request));
+            $queries[] = $this->expiryQuery('tenant', 'tenant_agreements', 'tenant_customer_id', $context->id(), $from, $to, $request);
         }
 
-        $rows = $rows->sortBy('end_date')->values();
+        $query = array_shift($queries);
+        foreach ($queries as $nextQuery) {
+            $query->unionAll($nextQuery);
+        }
 
-        return ['data' => $rows, 'meta' => ['total' => $rows->count(), 'date_from' => $from, 'date_to' => $to]];
+        $page = DB::query()->fromSub($query, 'expiry_report')
+            ->orderBy('end_date')->orderBy('agreement_type')->orderBy('id')
+            ->paginate($this->perPage($request))
+            ->appends($request->query());
+
+        $items = $page->getCollection();
+        $ownerRows = $items->where('agreement_type', 'owner');
+        $tenantRows = $items->where('agreement_type', 'tenant');
+        $ownerProperties = $ownerRows->isEmpty()
+            ? collect()
+            : OwnerAgreement::query()->where('branch_id', $context->id())->whereIn('id', $ownerRows->pluck('id'))
+                ->with('properties')->get()->mapWithKeys(fn ($agreement) => [$agreement->id => $agreement->properties->pluck('name')->values()]);
+        $tenantProperties = $tenantRows->isEmpty()
+            ? collect()
+            : TenantAgreement::query()->where('branch_id', $context->id())->whereIn('id', $tenantRows->pluck('id'))
+                ->with('properties')->get()->mapWithKeys(fn ($agreement) => [$agreement->id => $agreement->properties->pluck('name')->values()]);
+
+        $page->setCollection($items->map(function ($row) use ($ownerProperties, $tenantProperties) {
+            $properties = $row->agreement_type === 'owner' ? $ownerProperties : $tenantProperties;
+
+            return [
+                'agreement_type' => $row->agreement_type,
+                'agreement_id' => $row->id,
+                'agreement_no' => $row->agreement_no,
+                'customer' => $row->customer,
+                'properties' => $properties->get($row->id, collect()),
+                'start_date' => $row->start_date,
+                'end_date' => $row->end_date,
+                'status' => $row->status,
+                'days_remaining' => now()->startOfDay()->diffInDays($row->end_date, false),
+            ];
+        }));
+
+        return [
+            'data' => $page->items(),
+            'links' => ['first' => $page->url(1), 'last' => $page->url($page->lastPage()), 'prev' => $page->previousPageUrl(), 'next' => $page->nextPageUrl()],
+            'meta' => [
+                'current_page' => $page->currentPage(),
+                'from' => $page->firstItem(),
+                'last_page' => $page->lastPage(),
+                'per_page' => $page->perPage(),
+                'to' => $page->lastItem(),
+                'total' => $page->total(),
+                'date_from' => $from,
+                'date_to' => $to,
+            ],
+        ];
     }
 
     public function tenantOutstanding(Request $request, BranchContext $context): array
@@ -179,11 +228,17 @@ class ReportsService
         return $this->paginated($page, ['total_agreements' => $page->total(), 'total_agreement_value' => $financial ? $total : null, 'total_paid' => $financial ? $paid : null, 'total_outstanding' => $financial ? number_format((float) $total - (float) $paid, 2, '.', '') : null]);
     }
 
-    private function expiryRows(Builder $query, string $type, ?string $from, string $to, Request $request): Collection
+    private function expiryQuery(string $type, string $table, string $customerColumn, int $branchId, ?string $from, string $to, Request $request)
     {
-        $query->whereDate('end_date', '<=', $to)->when($from, fn ($q) => $q->whereDate('end_date', '>=', $from))->whereNotIn('status', ['cancelled', 'terminated'])->when($request->query('status'), fn ($q, $v) => $q->where('status', $v))->when($request->query('search'), fn ($q, $v) => $q->whereRaw("agreement_no LIKE ? ESCAPE '!'", [SqlLike::contains($v)]));
-
-        return $query->get()->map(fn ($agreement) => ['agreement_type' => $type, 'agreement_id' => $agreement->id, 'agreement_no' => $agreement->agreement_no, 'customer' => $agreement->{$type}?->display_name, 'properties' => $agreement->properties->pluck('name')->values(), 'start_date' => $agreement->start_date?->format('Y-m-d'), 'end_date' => $agreement->end_date?->format('Y-m-d'), 'status' => $agreement->status, 'days_remaining' => now()->startOfDay()->diffInDays($agreement->end_date, false)]);
+        return DB::table($table.' as agreements')->leftJoin('customers', 'customers.id', '=', 'agreements.'.$customerColumn)
+            ->where('agreements.branch_id', $branchId)->whereNull('agreements.deleted_at')
+            ->where('agreements.end_date', '<=', $to)->when($from, fn ($query, $date) => $query->where('agreements.end_date', '>=', $date))
+            ->whereNotIn('agreements.status', ['cancelled', 'terminated'])
+            ->when($request->query('status'), fn ($query, $status) => $query->where('agreements.status', $status))
+            ->when($request->query('search'), fn ($query, $search) => $query->whereRaw("agreements.agreement_no LIKE ? ESCAPE '!'", [SqlLike::contains($search)]))
+            ->selectRaw("'{$type}' as agreement_type")
+            ->selectRaw('CASE WHEN customers.deleted_at IS NULL THEN customers.display_name ELSE NULL END as customer')
+            ->addSelect(['agreements.id', 'agreements.agreement_no', 'agreements.start_date', 'agreements.end_date', 'agreements.status']);
     }
 
     private function installmentReport(Request $request, BranchContext $context, string $type): array

@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\CreatePettyCashEntry;
+use App\Actions\PostManualAccountTransaction;
 use App\Actions\VoidAccountTransaction;
 use App\Enums\ChequeStatus;
 use App\Enums\PostingStatus;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Accounts\CreatePettyCashRequest;
+use App\Http\Requests\Api\V1\Accounts\PostManualAccountTransactionRequest;
 use App\Http\Requests\Api\V1\Accounts\VoidAccountTransactionRequest;
 use App\Http\Resources\Api\V1\AccountTransactionResource;
 use App\Models\AccountTransaction;
@@ -77,6 +79,11 @@ class AccountsController extends Controller
         return new AccountTransactionResource($action->execute($context->branch(), $request->validated(), $request->user()->getAuthIdentifier()));
     }
 
+    public function postManual(PostManualAccountTransactionRequest $request, BranchContext $context, PostManualAccountTransaction $action): AccountTransactionResource
+    {
+        return new AccountTransactionResource($action->execute($context->branch(), $request->validated(), $request->user()->getAuthIdentifier(), $request->validated('idempotency_key')));
+    }
+
     public function void(VoidAccountTransactionRequest $request, int $transaction, BranchContext $context, VoidAccountTransaction $action): AccountTransactionResource
     {
         return new AccountTransactionResource($action->execute($transaction, $context->branch(), $request->user()->getAuthIdentifier(), $request->validated('reason')));
@@ -84,13 +91,18 @@ class AccountsController extends Controller
 
     public function pettyDaybook(Request $request, BranchContext $context)
     {
-        $from = $request->query('date_from', now()->startOfMonth()->toDateString());
-        $to = $request->query('date_to', now()->toDateString());
+        $filters = $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+        $from = $filters['date_from'] ?? now()->startOfMonth()->toDateString();
+        $to = $filters['date_to'] ?? now()->toDateString();
         $base = AccountTransaction::query()->where('branch_id', $context->id())->where('source_type', 'petty_cash')->where('status', 'posted');
         $opening = $this->pettyBalanceBefore($context->id(), $from);
         $totalIn = (clone $base)->where('direction', 'inward')->whereBetween('transaction_date', [$from, $to])->sum('amount');
         $totalOut = (clone $base)->where('direction', 'outward')->whereBetween('transaction_date', [$from, $to])->sum('amount');
-        $rows = (clone $base)->with('party')->whereBetween('transaction_date', [$from, $to])->orderBy('transaction_date')->orderBy('id')->paginate(min((int) $request->query('per_page', 25), 100));
+        $rows = (clone $base)->with('party')->whereBetween('transaction_date', [$from, $to])->orderBy('transaction_date')->orderBy('id')->paginate($filters['per_page'] ?? 25);
         $beforePage = (clone $base)->where(function ($query) use ($rows) {
             $first = $rows->first();
             if ($first) {
@@ -134,6 +146,7 @@ class AccountsController extends Controller
 
     private function transactions(Request $request, BranchContext $context, string $direction)
     {
+        $filters = $request->validate(['per_page' => ['nullable', 'integer', 'min:1', 'max:100']]);
         $query = AccountTransaction::query()->with('party')->where('branch_id', $context->id())->where('direction', $direction)->orderByDesc('transaction_date')->orderByDesc('id');
         $query->when($request->query('status'), fn ($q, $value) => $q->where('status', $value));
         $query->when($request->query('payment_mode'), fn ($q, $value) => $q->where('payment_mode', $value));
@@ -141,7 +154,7 @@ class AccountsController extends Controller
         $query->when($request->query('date_from'), fn ($q, $value) => $q->whereDate('transaction_date', '>=', $value));
         $query->when($request->query('date_to'), fn ($q, $value) => $q->whereDate('transaction_date', '<=', $value));
 
-        return AccountTransactionResource::collection($query->paginate(min((int) $request->query('per_page', 25), 100)));
+        return AccountTransactionResource::collection($query->paginate($filters['per_page'] ?? 25));
     }
 
     public function chequeAction(Request $request, int $transaction, string $action, BranchContext $context): AccountTransactionResource

@@ -2,9 +2,10 @@
 
 namespace App\Services;
 
+use App\Exceptions\ApiException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
-use RuntimeException;
 
 class IdentityDocumentExtractionService
 {
@@ -12,7 +13,7 @@ class IdentityDocumentExtractionService
     {
         $key = (string) config('services.gemini.key');
         if ($key === '') {
-            throw new RuntimeException('Identity extraction is not configured.');
+            throw new ApiException('IDENTITY_EXTRACTION_UNAVAILABLE', 'Identity extraction is temporarily unavailable.', 503);
         }
 
         $mime = (string) $document->getMimeType();
@@ -34,33 +35,37 @@ confidence must be an object of field names to numbers from 0 to 1. warnings mus
 of short strings. This is extraction only; do not create or update an ERP record.
 PROMPT;
 
-        $response = Http::timeout(30)->connectTimeout(15)->withHeaders(['x-goog-api-key' => $key])->acceptJson()->post(
-            rtrim((string) config('services.gemini.base_url'), '/').'/models/'.rawurlencode((string) config('services.gemini.model')).':generateContent',
-            [
-                'systemInstruction' => ['parts' => [['text' => $prompt]]],
-                'contents' => [[
-                    'role' => 'user',
-                    'parts' => [
-                        ['inline_data' => ['mime_type' => $mime, 'data' => base64_encode($document->get())]],
-                        ['text' => 'Extract the allowed fields from this document.'],
+        try {
+            $response = Http::timeout(30)->connectTimeout(15)->withHeaders(['x-goog-api-key' => $key])->acceptJson()->post(
+                rtrim((string) config('services.gemini.base_url'), '/').'/models/'.rawurlencode((string) config('services.gemini.model')).':generateContent',
+                [
+                    'systemInstruction' => ['parts' => [['text' => $prompt]]],
+                    'contents' => [[
+                        'role' => 'user',
+                        'parts' => [
+                            ['inline_data' => ['mime_type' => $mime, 'data' => base64_encode($document->get())]],
+                            ['text' => 'Extract the allowed fields from this document.'],
+                        ],
+                    ]],
+                    'generationConfig' => [
+                        'temperature' => 0,
+                        'responseMimeType' => 'application/json',
                     ],
-                ]],
-                'generationConfig' => [
-                    'temperature' => 0,
-                    'responseMimeType' => 'application/json',
-                ],
-            ]
-        );
+                ]
+            );
+        } catch (ConnectionException $exception) {
+            throw new ApiException('IDENTITY_EXTRACTION_UNAVAILABLE', 'Identity extraction is temporarily unavailable.', 503);
+        }
 
         if ($response->failed()) {
-            throw new RuntimeException('Identity extraction is temporarily unavailable.');
+            throw new ApiException('IDENTITY_EXTRACTION_UNAVAILABLE', 'Identity extraction is temporarily unavailable.', 503);
         }
 
         $text = (string) $response->json('candidates.0.content.parts.0.text', '');
         $text = preg_replace('/^```(?:json)?\s*|\s*```$/i', '', trim($text)) ?? trim($text);
         $data = json_decode($text, true);
         if (! is_array($data)) {
-            throw new RuntimeException('Identity extraction returned an invalid result.');
+            throw new ApiException('IDENTITY_EXTRACTION_BAD_RESPONSE', 'Identity extraction returned an invalid response. Please try again.', 502);
         }
 
         $fields = ['display_name', 'legal_name', 'identity_no', 'country_code', 'state_or_emirate', 'city', 'address_line_1'];

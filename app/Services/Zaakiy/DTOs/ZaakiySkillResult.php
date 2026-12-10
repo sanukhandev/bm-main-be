@@ -23,6 +23,7 @@ final readonly class ZaakiySkillResult implements Arrayable, JsonSerializable
         public array $trends = [],
         public array $explanations = [],
         public array $anomalies = [],
+        public ?array $workflow = null,
     ) {}
 
     public function toArray(): array
@@ -43,6 +44,7 @@ final readonly class ZaakiySkillResult implements Arrayable, JsonSerializable
             'suggested_followups' => $this->suggestedFollowups,
             'time_range' => $this->timeRange,
             'meta' => $this->meta,
+            'workflow' => $this->workflow,
         ];
     }
 

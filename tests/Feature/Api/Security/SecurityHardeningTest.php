@@ -41,6 +41,7 @@ class SecurityHardeningTest extends TestCase
             'owner_customer_id' => $this->customerA,
             'property_type' => 'apartment',
             'name' => 'Scoped Property',
+            'building_name' => 'Scoped Tower',
         ])->assertCreated()->json('data');
 
         $this->assertSame($this->branchA, $property['branch_id']);
@@ -143,7 +144,7 @@ class SecurityHardeningTest extends TestCase
             'currency_code' => 'AED',
             'payment_count' => 12,
             'payment_mode' => 'cash',
-            'installments' => $this->agreementInstallments(12),
+            'installments' => $this->agreementInstallments(12, '12000.00', '2026-01-01'),
         ])->assertCreated()->json('data');
 
         $this->branchRequest()->patchJson('/api/v1/owner-agreements/'.$agreement['id'], [
@@ -295,7 +296,7 @@ class SecurityHardeningTest extends TestCase
             'currency_code' => 'AED',
             'payment_count' => 1,
             'payment_mode' => 'cash',
-            'installments' => $this->agreementInstallments(1),
+            'installments' => $this->agreementInstallments(1, '1000.00', '2026-01-01'),
         ])->assertCreated()->json('data');
 
         $permissionId = DB::table('permissions')->where('key', 'agreements.manage')->value('id');

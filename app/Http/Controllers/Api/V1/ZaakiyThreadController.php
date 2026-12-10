@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Zaakiy\ZaakiyFeedbackRequest;
 use App\Models\ZaakiyMessage;
 use App\Models\ZaakiyThread;
+use App\Services\Zaakiy\VoiceText;
 use App\Support\Branch\BranchContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,6 +42,9 @@ class ZaakiyThreadController extends Controller
             'id' => $message->id,
             'role' => $message->role,
             'text' => $message->content,
+            'voice_text' => $message->role === 'model'
+                ? ($message->voice_text ?? VoiceText::fallback($message->content))
+                : null,
             'blocks' => $message->blocks_json ?? [],
             'actions' => $message->navigation_json ?? [],
             'feedback' => $message->feedback,

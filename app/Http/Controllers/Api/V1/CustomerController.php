@@ -84,10 +84,10 @@ class CustomerController extends Controller
         $this->authorizeVendorMutation($request->user(), $branchContext->id(), $roles);
         $this->applyPhoneNumbers($data);
         $this->applyRepresentative($data, $roles);
-        $data['customer_code'] ??= $numbers->next($branchContext->branch(), in_array('owner', $roles, true) ? 'OWNER_CUSTOMER' : (in_array('vendor', $roles, true) ? 'VENDOR_CUSTOMER' : 'TENANT_CUSTOMER'), (int) now()->format('Y'));
         $actor = $request->user();
         try {
-            $customer = DB::transaction(function () use ($data, $roles, $branchContext, $identityVerificationToken, $verification, $actor): Customer {
+            $customer = DB::transaction(function () use ($data, $roles, $branchContext, $identityVerificationToken, $verification, $actor, $numbers): Customer {
+                $data['customer_code'] ??= $numbers->next($branchContext->branch(), in_array('owner', $roles, true) ? 'OWNER_CUSTOMER' : (in_array('vendor', $roles, true) ? 'VENDOR_CUSTOMER' : 'TENANT_CUSTOMER'), (int) now()->format('Y'));
                 $customer = new Customer($data);
                 $customer->forceFill([
                     'branch_id' => $branchContext->id(),

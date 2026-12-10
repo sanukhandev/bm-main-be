@@ -235,8 +235,12 @@ final class CollectionsHealthSkill implements ZaakiyReadSkill
 
     private function paymentQuery(int $branchId)
     {
-        return DB::table('account_transactions as transactions')->where('transactions.branch_id', $branchId)->where('transactions.direction', 'inward')->where('transactions.status', 'posted')->whereExists(function ($query) use ($branchId): void {
-            $query->selectRaw('1')->from('account_transaction_allocations as allocations')->join('tenant_agreement_installments as installments', 'installments.id', '=', 'allocations.tenant_agreement_installment_id')->whereColumn('allocations.account_transaction_id', 'transactions.id')->where('allocations.branch_id', $branchId)->where('installments.branch_id', $branchId);
+        return DB::table('account_transactions as transactions')->where('transactions.branch_id', $branchId)->where('transactions.direction', 'inward')->where('transactions.status', 'posted')->where(function ($query) use ($branchId): void {
+            $query->whereExists(function ($sub) use ($branchId): void {
+                $sub->selectRaw('1')->from('account_transaction_allocations as allocations')->join('tenant_agreement_installments as installments', 'installments.id', '=', 'allocations.tenant_agreement_installment_id')->whereColumn('allocations.account_transaction_id', 'transactions.id')->where('allocations.branch_id', $branchId)->where('installments.branch_id', $branchId);
+            })->orWhereExists(function ($sub) use ($branchId): void {
+                $sub->selectRaw('1')->from('agreement_additional_payments as additional')->join('tenant_agreements as agreements', 'agreements.id', '=', 'additional.tenant_agreement_id')->whereColumn('additional.id', 'transactions.source_id')->where('transactions.source_type', 'tenant_agreement_additional_payment')->where('additional.branch_id', $branchId)->where('agreements.branch_id', $branchId);
+            });
         });
     }
 
@@ -252,7 +256,7 @@ final class CollectionsHealthSkill implements ZaakiyReadSkill
         if ($context->intent->timeRange) {
             return $context->intent->timeRange;
         }
-        $now = CarbonImmutable::now(config('app.timezone'));
+        $now = CarbonImmutable::now($context->branch->branch()->timezone ?: config('app.timezone'));
         if ($intent === 'upcoming_collections') {
             return ['from' => $now->toDateString(), 'to' => $now->addDays(7)->toDateString()];
         }

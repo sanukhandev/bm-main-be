@@ -28,7 +28,7 @@ class TenantAgreementController extends Controller
     {
         Gate::authorize('viewAny', TenantAgreement::class);
         $filters = $request->validated();
-        $query = TenantAgreement::query()->forBranch($branchContext->id())->with(['tenant', 'properties']);
+        $query = TenantAgreement::query()->forBranch($branchContext->id())->with(['tenant', 'properties.rooms', 'leasedRooms']);
         $this->applyFilters($query, $filters);
 
         return TenantAgreementResource::collection($query->paginate($filters['per_page'] ?? 25));
@@ -55,8 +55,8 @@ class TenantAgreementController extends Controller
             if (count($lockedProperties) !== count($properties)) {
                 throw new ApiException('PROPERTY_NOT_FOUND', 'One or more selected properties are not available in the active branch.', 404);
             }
-            $ownerCoverages = $availability->assertOwnerCoverage($branchContext->id(), $properties, $startDate, $endDate, $coverageOverride);
-            $availability->assertAvailable($branchContext->id(), array_column($properties, 'property_id'), $startDate, $endDate);
+            $ownerCoverages = $availability->assertOwnerCoverage($branchContext->id(), $properties, $startDate, $endDate, true);
+            $availability->assertAvailable($branchContext->id(), $properties, $startDate, $endDate, null, true);
             unset($data['properties']);
             unset($data['installments']);
             unset($data['coverage_override'], $data['coverage_override_reason']);
@@ -73,6 +73,9 @@ class TenantAgreementController extends Controller
                     'branch_id' => $branchContext->id(),
                     'source_owner_agreement_id' => $property['source_owner_agreement_id'],
                 ]);
+                foreach ($property['room_ids'] ?? [] as $roomId) {
+                    DB::table('tenant_agreement_property_rooms')->insert(['branch_id' => $branchContext->id(), 'tenant_agreement_id' => $agreement->id, 'property_id' => $property['property_id'], 'property_room_id' => $roomId, 'created_at' => now(), 'updated_at' => now()]);
+                }
             }
             $schedules->create('tenant', $agreement->id, $branchContext->id(), $agreement->start_date->format('Y-m-d'), $agreement->end_date->format('Y-m-d'), $agreement->payment_count, $agreement->total_amount, $agreement->payment_frequency ?: 'monthly', $agreement->payment_mode, $installments);
             app(AuditService::class)->record('tenant_agreement.created', $agreement, null, [
@@ -98,7 +101,7 @@ class TenantAgreementController extends Controller
             return $agreement;
         });
 
-        $resource = new TenantAgreementResource($agreement->load(['tenant', 'properties', 'installments.allocations.transaction']));
+        $resource = new TenantAgreementResource($agreement->load(['tenant', 'properties.rooms', 'leasedRooms', 'installments.allocations.transaction']));
         if ($coverageOverride) {
             $resource->additional(['warnings' => [[
                 'code' => 'OWNER_AGREEMENT_COVERAGE_OVERRIDDEN',
@@ -113,7 +116,7 @@ class TenantAgreementController extends Controller
     {
         Gate::authorize('view', $tenantAgreement);
 
-        return new TenantAgreementResource($tenantAgreement->load(['tenant', 'properties', 'installments.allocations.transaction', 'disputes.comments', 'additionalPayments.accountTransaction']));
+        return new TenantAgreementResource($tenantAgreement->load(['tenant', 'properties.rooms', 'leasedRooms', 'installments.allocations.transaction', 'disputes.comments', 'additionalPayments.accountTransaction']));
     }
 
     public function update(UpdateTenantAgreementRequest $request, TenantAgreement $tenantAgreement, BranchContext $branchContext, PropertyAvailabilityService $availability, AgreementScheduleService $schedules): TenantAgreementResource
@@ -133,6 +136,7 @@ class TenantAgreementController extends Controller
                 $properties ??= $tenantAgreement->properties->map(fn ($property) => [
                     'property_id' => $property->id,
                     'source_owner_agreement_id' => $property->pivot->source_owner_agreement_id,
+                    'room_ids' => DB::table('tenant_agreement_property_rooms')->where('tenant_agreement_id', $tenantAgreement->id)->where('property_id', $property->id)->pluck('property_room_id')->all(),
                 ])->all();
                 $propertyIds = array_merge(
                     $tenantAgreement->properties()->pluck('properties.id')->all(),
@@ -142,19 +146,23 @@ class TenantAgreementController extends Controller
                 if (count($lockedProperties) !== count(array_unique(array_map('intval', $propertyIds)))) {
                     throw new ApiException('PROPERTY_NOT_FOUND', 'One or more selected properties are not available in the active branch.', 404);
                 }
-                $availability->assertOwnerCoverage($branchContext->id(), $properties, $startDate, $endDate);
-                $availability->assertAvailable($branchContext->id(), array_column($properties, 'property_id'), $startDate, $endDate, $tenantAgreement->id);
+                $availability->assertOwnerCoverage($branchContext->id(), $properties, $startDate, $endDate, true);
+                $availability->assertAvailable($branchContext->id(), $properties, $startDate, $endDate, $tenantAgreement->id, true);
             }
             unset($data['properties']);
             unset($data['installments']);
             $tenantAgreement->update($data);
             if ($properties !== null) {
                 $tenantAgreement->properties()->detach();
+                DB::table('tenant_agreement_property_rooms')->where('tenant_agreement_id', $tenantAgreement->id)->delete();
                 foreach ($properties as $property) {
                     $tenantAgreement->properties()->attach($property['property_id'], [
                         'branch_id' => $branchContext->id(),
                         'source_owner_agreement_id' => $property['source_owner_agreement_id'],
                     ]);
+                    foreach ($property['room_ids'] ?? [] as $roomId) {
+                        DB::table('tenant_agreement_property_rooms')->insert(['branch_id' => $branchContext->id(), 'tenant_agreement_id' => $tenantAgreement->id, 'property_id' => $property['property_id'], 'property_room_id' => $roomId, 'created_at' => now(), 'updated_at' => now()]);
+                    }
                 }
             }
             if ($installments !== null) {
@@ -171,7 +179,7 @@ class TenantAgreementController extends Controller
             );
         });
 
-        return new TenantAgreementResource($tenantAgreement->refresh()->load(['tenant', 'properties', 'installments.allocations.transaction']));
+        return new TenantAgreementResource($tenantAgreement->refresh()->load(['tenant', 'properties.rooms', 'leasedRooms', 'installments.allocations.transaction']));
     }
 
     public function destroy(DeleteAgreementRequest $request, TenantAgreement $tenantAgreement, BranchContext $branchContext, AgreementLifecycleService $lifecycle): TenantAgreementResource
@@ -180,7 +188,7 @@ class TenantAgreementController extends Controller
         $action = in_array($tenantAgreement->status, ['draft', 'pending_approval', 'approved'], true) ? 'cancelled' : 'terminated';
         $tenantAgreement = $lifecycle->transition('tenant', $tenantAgreement->id, $branchContext->id(), $action, $request->validated()['reason'] ?? null, $request->user()->getAuthIdentifier());
 
-        return new TenantAgreementResource($tenantAgreement->refresh()->load(['tenant', 'properties']));
+        return new TenantAgreementResource($tenantAgreement->refresh()->load(['tenant', 'properties.rooms', 'leasedRooms']));
     }
 
     private function applyFilters($query, array $filters): void

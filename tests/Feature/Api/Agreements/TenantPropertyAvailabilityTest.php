@@ -65,10 +65,10 @@ class TenantPropertyAvailabilityTest extends TestCase
         }
     }
 
-    public function test_draft_and_terminal_tenant_agreements_do_not_block(): void
+    public function test_terminal_tenant_agreements_do_not_block(): void
     {
         $service = app(PropertyAvailabilityService::class);
-        foreach (['draft', 'cancelled', 'terminated', 'expired'] as $status) {
+        foreach (['cancelled', 'terminated', 'expired'] as $status) {
             $this->tenantAgreement($status, '2026-04-01', '2026-05-31', $this->propertyA);
         }
 
@@ -78,7 +78,7 @@ class TenantPropertyAvailabilityTest extends TestCase
 
     public function test_blocking_statuses_block_and_update_excludes_itself(): void
     {
-        foreach (['pending_approval', 'approved', 'commenced', 'on_hold'] as $status) {
+        foreach (['draft', 'pending_approval', 'approved', 'commenced', 'on_hold'] as $status) {
             $this->tenantAgreement($status, '2026-04-01', '2026-05-31', $this->propertyA);
         }
 
@@ -129,15 +129,29 @@ class TenantPropertyAvailabilityTest extends TestCase
 
     public function test_owner_coverage_and_dates_are_enforced(): void
     {
+        $uncoveredProperty = $this->property('A-PROP-UNCOVERED');
         $payload = [
             'tenant_customer_id' => $this->tenantId,
-            'properties' => [['property_id' => $this->propertyA, 'source_owner_agreement_id' => $this->ownerAgreementId]],
-            'start_date' => '2025-12-01', 'end_date' => '2026-02-01', 'total_amount' => '1000.00',
+            'properties' => [['property_id' => $uncoveredProperty, 'source_owner_agreement_id' => $this->ownerAgreementId]],
+            'start_date' => '2026-01-01', 'end_date' => '2026-02-01', 'total_amount' => '1000.00',
             'currency_code' => 'AED', 'payment_count' => 1, 'payment_mode' => 'cash',
             'installments' => $this->agreementInstallments(1),
         ];
         $this->branchRequest()->postJson('/api/v1/tenant-agreements', $payload)
-            ->assertUnprocessable()->assertJsonPath('code', 'OWNER_AGREEMENT_DATE_COVERAGE_REQUIRED');
+            ->assertUnprocessable()->assertJsonPath('code', 'PROPERTY_COVERAGE_REQUIRED');
+
+        try {
+            app(PropertyAvailabilityService::class)->assertOwnerCoverage(
+                $this->branchA,
+                [['property_id' => $this->propertyA, 'source_owner_agreement_id' => $this->ownerAgreementId]],
+                CarbonImmutable::parse('2025-12-01'),
+                CarbonImmutable::parse('2026-02-01'),
+                false,
+            );
+            $this->fail('Expected OWNER_AGREEMENT_DATE_COVERAGE_REQUIRED when allowOutsideCoverage is false.');
+        } catch (ApiException $exception) {
+            $this->assertSame('OWNER_AGREEMENT_DATE_COVERAGE_REQUIRED', $exception->errorCode);
+        }
     }
 
     public function test_coverage_override_requires_a_reason(): void

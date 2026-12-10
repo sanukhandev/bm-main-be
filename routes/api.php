@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\Auth\AuthController;
 use App\Http\Controllers\Api\V1\BillingController;
 use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\HelpGuideController;
 use App\Http\Controllers\Api\V1\IntelligentReportController;
 use App\Http\Controllers\Api\V1\MaintenanceController;
 use App\Http\Controllers\Api\V1\OwnerAgreementController;
@@ -20,6 +21,9 @@ use App\Http\Controllers\Api\V1\UserActivityController;
 use App\Http\Controllers\Api\V1\ZaakiyActionController;
 use App\Http\Controllers\Api\V1\ZaakiyController;
 use App\Http\Controllers\Api\V1\ZaakiyMetricsController;
+use App\Http\Controllers\Api\V1\ZaakiyLiveTokenController;
+use App\Http\Controllers\Api\V1\ZaakiySpeechController;
+use App\Http\Controllers\Api\V1\ZaakiyTranscriptionController;
 use App\Http\Controllers\Api\V1\ZaakiyThreadController;
 use Illuminate\Support\Facades\Route;
 
@@ -52,11 +56,16 @@ Route::prefix('v1')->group(function () {
     });
 
     Route::middleware(['api.json', 'auth:sanctum', 'user.active', 'branch.context', 'throttle:api'])->group(function () {
+        Route::get('/help/guides', [HelpGuideController::class, 'index']);
+        Route::get('/help/guides/{pageId}', [HelpGuideController::class, 'show'])->where('pageId', '[a-z0-9-]+');
         Route::post('/customers/identity-extract', [CustomerController::class, 'extractIdentity'])->middleware('throttle:identity-extract');
         Route::get('/customers/{customer}/profile', [CustomerController::class, 'profile']);
         Route::get('/dashboard/metrics', [DashboardController::class, 'metrics']);
         Route::get('/dashboard/operational', [DashboardController::class, 'operational']);
         Route::post('/ai/zaakiy/chat', [ZaakiyController::class, 'chat'])->middleware('throttle:ai');
+        Route::post('/ai/zaakiy/speech', [ZaakiySpeechController::class, 'synthesize'])->middleware('throttle:ai');
+        Route::post('/ai/zaakiy/live-token', [ZaakiyLiveTokenController::class, 'create'])->middleware('throttle:ai');
+        Route::post('/ai/zaakiy/transcribe', [ZaakiyTranscriptionController::class, 'transcribe'])->middleware('throttle:ai');
         Route::get('/ai/zaakiy/threads', [ZaakiyThreadController::class, 'index']);
         Route::get('/ai/zaakiy/threads/{thread}', [ZaakiyThreadController::class, 'show']);
         Route::delete('/ai/zaakiy/threads/{thread}', [ZaakiyThreadController::class, 'destroy']);
@@ -83,6 +92,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/accounts/reports/daily-movement', [AccountsController::class, 'dailyMovement'])->middleware('permission:accounts.view');
         Route::get('/accounts/reports/payment-modes', [AccountsController::class, 'paymentModes'])->middleware('permission:accounts.view');
         Route::post('/accounts/petty-cash', [AccountsController::class, 'pettyCash'])->middleware('permission:accounts.post');
+        Route::post('/accounts/transactions', [AccountsController::class, 'postManual'])->middleware('permission:accounts.post');
         Route::post('/accounts/transactions/{transaction}/void', [AccountsController::class, 'void'])->middleware('permission:accounts.void');
         Route::post('/accounts/transactions/{transaction}/cheque/{action}', [AccountsController::class, 'chequeAction'])->where('action', 'deposit|clear|bounce|cancel')->middleware('permission:accounts.post');
         Route::get('/quotations', [BillingController::class, 'quotations'])->middleware('permission:accounts.view,billing.manage');

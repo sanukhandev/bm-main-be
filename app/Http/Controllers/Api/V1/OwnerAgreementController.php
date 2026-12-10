@@ -26,7 +26,7 @@ class OwnerAgreementController extends Controller
     {
         Gate::authorize('viewAny', OwnerAgreement::class);
         $filters = $request->validated();
-        $query = OwnerAgreement::query()->forBranch($branchContext->id())->with(['owner', 'properties']);
+        $query = OwnerAgreement::query()->forBranch($branchContext->id())->with(['owner', 'properties.rooms']);
         $this->applyFilters($query, $filters, 'owner_customer_id');
 
         return OwnerAgreementResource::collection($query->paginate($filters['per_page'] ?? 25));
@@ -65,14 +65,14 @@ class OwnerAgreementController extends Controller
             return $agreement;
         });
 
-        return new OwnerAgreementResource($agreement->load(['owner', 'properties', 'installments.allocations.transaction']));
+        return new OwnerAgreementResource($agreement->load(['owner', 'properties.rooms', 'installments.allocations.transaction']));
     }
 
     public function show(OwnerAgreement $ownerAgreement): OwnerAgreementResource
     {
         Gate::authorize('view', $ownerAgreement);
 
-        return new OwnerAgreementResource($ownerAgreement->load(['owner', 'properties', 'installments.allocations.transaction', 'disputes.comments', 'additionalPayments.accountTransaction']));
+        return new OwnerAgreementResource($ownerAgreement->load(['owner', 'properties.rooms', 'installments.allocations.transaction', 'disputes.comments', 'additionalPayments.accountTransaction']));
     }
 
     public function update(UpdateOwnerAgreementRequest $request, OwnerAgreement $ownerAgreement, BranchContext $branchContext, AgreementScheduleService $schedules): OwnerAgreementResource
@@ -114,7 +114,7 @@ class OwnerAgreementController extends Controller
             );
         });
 
-        return new OwnerAgreementResource($ownerAgreement->refresh()->load(['owner', 'properties', 'installments.allocations.transaction']));
+        return new OwnerAgreementResource($ownerAgreement->refresh()->load(['owner', 'properties.rooms', 'installments.allocations.transaction']));
     }
 
     public function destroy(DeleteAgreementRequest $request, OwnerAgreement $ownerAgreement, BranchContext $branchContext, AgreementLifecycleService $lifecycle): OwnerAgreementResource
@@ -123,7 +123,7 @@ class OwnerAgreementController extends Controller
         $action = in_array($ownerAgreement->status, ['draft', 'pending_approval', 'approved'], true) ? 'cancelled' : 'terminated';
         $ownerAgreement = $lifecycle->transition('owner', $ownerAgreement->id, $branchContext->id(), $action, $request->validated()['reason'] ?? null, $request->user()->getAuthIdentifier());
 
-        return new OwnerAgreementResource($ownerAgreement->refresh()->load(['owner', 'properties']));
+        return new OwnerAgreementResource($ownerAgreement->refresh()->load(['owner', 'properties.rooms']));
     }
 
     private function applyFilters($query, array $filters, string $partyColumn): void

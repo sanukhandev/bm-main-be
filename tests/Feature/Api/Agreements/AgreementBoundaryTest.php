@@ -46,7 +46,7 @@ class AgreementBoundaryTest extends TestCase
             'total_amount' => '12000.00',
             'payment_count' => 12,
             'payment_mode' => 'bank_transfer',
-            'installments' => $this->agreementInstallments(12),
+            'installments' => $this->agreementInstallments(12, '12000.00', '2026-01-01'),
         ])->assertCreated()->json('data');
         $this->assertSame('AED', $owner['currency_code']);
         $this->assertSame('OWNER-FILE-001', $owner['file_no']);
@@ -186,9 +186,31 @@ class AgreementBoundaryTest extends TestCase
 
     public function test_generated_installments_stay_within_the_agreement_period(): void
     {
-        $response = $this->branchRequest()->postJson('/api/v1/owner-agreements', [
+        $owner = $this->branchRequest()->postJson('/api/v1/owner-agreements', [
             'owner_customer_id' => $this->customerA,
             'property_ids' => [$this->propertyId],
+            'start_date' => '2026-11-01',
+            'end_date' => '2027-11-30',
+            'total_amount' => '120000.00',
+            'payment_count' => 1,
+            'payment_mode' => 'cheque',
+            'installments' => [
+                [
+                    'installment_no' => 1,
+                    'due_date' => '2026-11-01',
+                    'amount' => '120000.00',
+                    'category' => 'rent',
+                    'particulars' => 'Annual Rent',
+                ],
+            ],
+        ])->assertCreated()->json('data');
+
+        $response = $this->branchRequest()->postJson('/api/v1/tenant-agreements', [
+            'tenant_customer_id' => $this->tenantId,
+            'properties' => [[
+                'property_id' => $this->propertyId,
+                'source_owner_agreement_id' => $owner['id'],
+            ]],
             'start_date' => '2026-11-01',
             'end_date' => '2027-11-30',
             'total_amount' => '120000.00',

@@ -41,16 +41,16 @@ class AdministrationController extends Controller
 
             return Branch::query()->create($data);
         });
-        app(AuditService::class)->record('branch.created', $branch, null, $branch->only(['code', 'name', 'state_or_emirate', 'status']), [], null, $request->user()->id);
+        app(AuditService::class)->record('branch.created', $branch, null, $branch->only(['code', 'name', 'legal_name', 'license_id', 'phone', 'address_line_1', 'address_line_2', 'city', 'state_or_emirate', 'status']), [], null, $request->user()->id);
 
         return (new BranchResource($branch))->response()->setStatusCode(201);
     }
 
     public function updateBranch(UpdateBranchRequest $request, Branch $branch)
     {
-        $before = $branch->only(['code', 'name', 'state_or_emirate', 'status']);
+        $before = $branch->only(['code', 'name', 'legal_name', 'license_id', 'phone', 'address_line_1', 'address_line_2', 'city', 'state_or_emirate', 'status']);
         $branch->fill($request->validated())->save();
-        app(AuditService::class)->record('branch.updated', $branch, $before, $branch->only(['code', 'name', 'state_or_emirate', 'status']), [], null, $request->user()->id);
+        app(AuditService::class)->record('branch.updated', $branch, $before, $branch->only(['code', 'name', 'legal_name', 'license_id', 'phone', 'address_line_1', 'address_line_2', 'city', 'state_or_emirate', 'status']), [], null, $request->user()->id);
 
         return new BranchResource($branch->fresh());
     }
@@ -58,7 +58,8 @@ class AdministrationController extends Controller
     public function users(Request $request)
     {
         $this->ensureSuperAdmin($request);
-        $users = User::query()->orderBy('name')->paginate(min((int) $request->query('per_page', 25), 100));
+        $perPage = $request->validate(['per_page' => ['nullable', 'integer', 'min:1', 'max:100']])['per_page'] ?? 25;
+        $users = User::query()->orderBy('name')->paginate($perPage);
         $userIds = $users->getCollection()->modelKeys();
         $branches = DB::table('branch_user')->join('branches', 'branches.id', '=', 'branch_user.branch_id')
             ->whereIn('branch_user.user_id', $userIds)->where('branch_user.status', 'active')

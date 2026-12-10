@@ -68,6 +68,7 @@ class PropertyBoundaryTest extends TestCase
             'property_code' => 'PROFILE-001',
             'property_type' => 'apartment',
             'name' => 'Profile Property',
+            'building_name' => 'Profile Tower',
         ])->assertCreated()->json('data');
 
         $this->branchRequest()->getJson('/api/v1/properties/'.$property['id'].'/profile')
@@ -104,6 +105,7 @@ class PropertyBoundaryTest extends TestCase
             'property_code' => 'A-001',
             'property_type' => 'apartment',
             'name' => 'Flat 101',
+            'building_name' => 'Delete Tower',
         ])->assertCreated()->json('data');
 
         $this->branchRequest()->deleteJson('/api/v1/properties/'.$property['id'])->assertNoContent();
@@ -119,6 +121,7 @@ class PropertyBoundaryTest extends TestCase
             'property_code' => 'TYPE-'.strtoupper($propertyType),
             'property_type' => $propertyType,
             'name' => 'Supported '.$propertyType,
+            'building_name' => 'Type Tower',
         ])->assertCreated()->json('data');
 
         $this->assertSame($propertyType, $property['property_type']);
@@ -133,6 +136,7 @@ class PropertyBoundaryTest extends TestCase
             'property_code' => 'UPDATE-'.strtoupper($propertyType),
             'property_type' => 'apartment',
             'name' => 'Update target',
+            'building_name' => 'Update Tower',
         ])->json('data');
 
         $this->branchRequest()->patchJson('/api/v1/properties/'.$property['id'], [
@@ -147,6 +151,7 @@ class PropertyBoundaryTest extends TestCase
             'property_code' => 'INVALID-001',
             'property_type' => 'random_type',
             'name' => 'Invalid property',
+            'building_name' => 'Invalid Tower',
         ])->assertUnprocessable()->assertJsonPath('code', 'VALIDATION_ERROR');
 
         $property = $this->branchRequest()->postJson('/api/v1/properties', [
@@ -154,6 +159,7 @@ class PropertyBoundaryTest extends TestCase
             'property_code' => 'VALID-001',
             'property_type' => 'apartment',
             'name' => 'Valid property',
+            'building_name' => 'Valid Tower',
         ])->json('data');
 
         $this->branchRequest()->patchJson('/api/v1/properties/'.$property['id'], [
@@ -181,45 +187,44 @@ class PropertyBoundaryTest extends TestCase
         $this->assertSame('E2E-A-DXB-AL-MADEENA-TOWER-101-APT', $property['property_code']);
     }
 
-    public function test_optional_uae_utility_details_are_saved_and_returned(): void
+    public function test_property_rooms_and_utilities_paid_by_are_saved_and_returned(): void
     {
         $property = $this->branchRequest()->postJson('/api/v1/properties', [
             'owner_customer_id' => $this->customerA,
             'property_type' => 'apartment',
-            'name' => 'Utility Property',
-            'utility_details' => [
-                ['type' => 'electricity', 'provider' => 'dewa', 'account_number' => 'DEWA-123'],
-                ['type' => 'cooling', 'provider' => 'empower', 'account_number' => 'EMP-456'],
-                ['type' => 'gas', 'provider' => 'emirates_gas', 'connection_type' => 'piped_gas', 'connection_number' => 'GAS-789'],
-                ['type' => 'furniture', 'details' => 'Sofa, dining table, curtains'],
+            'name' => 'Rooms Property',
+            'building_name' => 'Rooms Tower',
+            'utilities_paid_by' => 'tenant',
+            'rooms' => [
+                ['room_number' => '101A', 'details' => 'Master bedroom', 'utilities' => 'DEWA included'],
+                ['room_number' => '101B', 'details' => 'Studio partition', 'utilities' => 'Shared chiller'],
             ],
         ])->assertCreated()->json('data');
 
-        $this->assertSame('dewa', $property['electricity_provider']);
-        $this->assertSame('empower', $property['cooling_provider']);
-        $this->assertSame('GAS-789', $property['gas_connection_number']);
-        $this->assertSame('furniture', $property['utility_details'][3]['type']);
-        $this->assertSame('Sofa, dining table, curtains', $property['utility_details'][3]['details']);
+        $this->assertSame('tenant', $property['utilities_paid_by']);
+        $this->assertCount(2, $property['rooms']);
+        $this->assertSame('101A', $property['rooms'][0]['room_number']);
+        $this->assertSame('DEWA included', $property['rooms'][0]['utilities']);
         $this->assertDatabaseHas('properties', [
             'id' => $property['id'],
-            'electricity_account_number' => 'DEWA-123',
-            'cooling_account_number' => 'EMP-456',
-            'gas_connection_type' => 'piped_gas',
+            'building_name' => 'Rooms Tower',
+            'utilities_paid_by' => 'tenant',
+        ]);
+        $this->assertDatabaseHas('property_rooms', [
+            'property_id' => $property['id'],
+            'room_number' => '101B',
+            'utilities' => 'Shared chiller',
         ]);
     }
 
-    public function test_legacy_scalar_utility_payload_is_exposed_as_an_array(): void
+    public function test_invalid_utilities_paid_by_is_rejected(): void
     {
-        $property = $this->branchRequest()->postJson('/api/v1/properties', [
+        $this->branchRequest()->postJson('/api/v1/properties', [
             'owner_customer_id' => $this->customerA,
             'property_type' => 'apartment',
-            'name' => 'Legacy Utility Property',
-            'electricity_provider' => 'dewa',
-            'electricity_account_number' => 'DEWA-LEGACY',
-        ])->assertCreated()->json('data');
-
-        $this->assertSame([
-            ['type' => 'electricity', 'provider' => 'dewa', 'account_number' => 'DEWA-LEGACY'],
-        ], $property['utility_details']);
+            'name' => 'Invalid Utility Payer Property',
+            'building_name' => 'Utility Tower',
+            'utilities_paid_by' => 'shared',
+        ])->assertUnprocessable()->assertJsonPath('code', 'VALIDATION_ERROR');
     }
 }

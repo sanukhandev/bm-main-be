@@ -2,6 +2,7 @@
 
 namespace App\Services\Zaakiy\Agent;
 
+use App\Services\Zaakiy\VoiceTextStream;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -12,6 +13,8 @@ use stdClass;
 class GeminiToolClient
 {
     private const MAX_LINE_BYTES = 65536;
+
+    private const MAX_REQUEST_DURATION_SECONDS = 90;
 
     /**
      * @param  array<int, array<string, mixed>>  $contents
@@ -85,7 +88,7 @@ class GeminiToolClient
 
     /**
      * @param  array<int, array<string, mixed>>  $contents
-     * @return array{text: string, prompt_tokens: int, candidates_tokens: int, model: string}
+     * @return array{text: string, voice_text: ?string, prompt_tokens: int, candidates_tokens: int, model: string}
      */
     public function streamFinal(
         string $systemInstruction,
@@ -112,8 +115,15 @@ class GeminiToolClient
         $body = $response->toPsrResponse()->getBody();
         $buffer = '';
         $fullText = '';
+        $voiceStream = new VoiceTextStream;
         $promptTokens = 0;
         $candidatesTokens = 0;
+        $emitText = static function (string $text) use (&$fullText, $onToken): void {
+            if ($text !== '') {
+                $fullText .= $text;
+                $onToken($text);
+            }
+        };
 
         while (! $body->eof()) {
             $buffer .= $body->read(1024);
@@ -138,15 +148,18 @@ class GeminiToolClient
                 }
                 foreach ((array) ($chunk['candidates'][0]['content']['parts'] ?? []) as $part) {
                     if (is_array($part) && is_string($part['text'] ?? null) && $part['text'] !== '' && ! ($part['thought'] ?? false)) {
-                        $fullText .= $part['text'];
-                        $onToken($part['text']);
+                        $emitText($voiceStream->append($part['text']));
                     }
                 }
             }
         }
 
+        $voiceResult = $voiceStream->finish();
+        $emitText($voiceResult['visible']);
+
         return [
             'text' => $fullText,
+            'voice_text' => $voiceResult['voice_text'],
             'prompt_tokens' => $promptTokens,
             'candidates_tokens' => $candidatesTokens,
             'model' => $resolvedModel,
@@ -154,7 +167,7 @@ class GeminiToolClient
     }
 
     /**
-     * Try primary and fallback models; if all models hit 429, retry up to 3 times with 3s delay.
+     * Try primary and fallback models with a small, bounded retry budget.
      *
      * @param  array<int, string>  $models
      * @param  array<string, mixed>  $payload
@@ -162,25 +175,33 @@ class GeminiToolClient
      */
     private function postWithFailoverAndRetry(array $models, string $method, array $payload, string $key, bool $stream): array
     {
+        $deadline = microtime(true) + self::MAX_REQUEST_DURATION_SECONDS;
         $rateLimitRetries = 0;
         $serverRetries = 0;
+        $maxRateLimitRetries = min(1, max(0, (int) config('services.gemini.rate_limit_retries', 1)));
+        $maxServerRetries = min(1, max(0, (int) config('services.gemini.server_retries', 1)));
         $rateLimitDelayMs = max(0, (int) config('services.gemini.rate_limit_retry_delay_ms', 3000));
         $lastResponse = null;
         $lastModel = $models[0] ?? 'gemini-flash-latest';
         $lastException = null;
 
-        while (true) {
+        while (microtime(true) < $deadline) {
             $sawRateLimit = false;
             $sawTransientServerError = false;
 
             foreach ($models as $index => $candidateModel) {
+                $remaining = $deadline - microtime(true);
+                if ($remaining <= 0) {
+                    break 2;
+                }
+
                 $lastModel = $candidateModel;
                 $url = $this->endpoint($candidateModel, $method).($stream ? '?alt=sse' : '');
 
                 try {
                     $request = Http::withHeaders(['x-goog-api-key' => $key])
-                        ->timeout(30)
-                        ->connectTimeout(10)
+                        ->timeout(min(30, $remaining))
+                        ->connectTimeout(min(10, max(1, (int) ceil($remaining))))
                         ->acceptJson();
                     if ($stream) {
                         $request = $request->withOptions(['stream' => true]);
@@ -229,7 +250,7 @@ class GeminiToolClient
                 }
             }
 
-            if ($sawRateLimit && $rateLimitRetries < 3) {
+            if ($sawRateLimit && $rateLimitRetries < $maxRateLimitRetries) {
                 $rateLimitRetries++;
                 Log::info('Zaakiy Gemini API rate limited (429); retrying.', [
                     'models' => $models,
@@ -237,15 +258,17 @@ class GeminiToolClient
                     'delay_ms' => $rateLimitDelayMs,
                 ]);
                 if ($rateLimitDelayMs > 0) {
-                    usleep($rateLimitDelayMs * 1000);
+                    $remaining = max(0, $deadline - microtime(true));
+                    usleep((int) (min($rateLimitDelayMs, $remaining * 1000) * 1000));
                 }
 
                 continue;
             }
 
-            if ($sawTransientServerError && $serverRetries < 1) {
+            if ($sawTransientServerError && $serverRetries < $maxServerRetries) {
                 $serverRetries++;
-                usleep(400_000);
+                $remaining = max(0, $deadline - microtime(true));
+                usleep((int) (min(400, $remaining * 1000) * 1000));
 
                 continue;
             }

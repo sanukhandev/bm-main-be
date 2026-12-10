@@ -15,6 +15,7 @@ class ZaakiyChatRequest extends FormRequest
     {
         return [
             'message' => ['required', 'string', 'min:1', 'max:4000'],
+            'response_language' => ['nullable', 'in:en-IN,ml-IN,ar-XA'],
             'thread_id' => ['nullable', 'uuid'],
             'history' => ['sometimes', 'array', 'max:20'],
             'history.*.role' => ['required', 'in:user,model'],

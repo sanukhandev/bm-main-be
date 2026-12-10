@@ -15,13 +15,17 @@ trait ValidatesAgreementInstallments
         }
     }
 
-    protected function validateInstallmentSchedule(Validator $validator, int $count, mixed $total, ?string $startDate, ?string $endDate): void
+    protected function validateInstallmentSchedule(Validator $validator, int $count, mixed $total, ?string $startDate, ?string $endDate, bool $rentCountOnly = false): void
     {
         $installments = $this->input('installments', []);
-        $numbers = collect($installments)->pluck('installment_no')->sort()->values()->all();
+        $lines = collect($installments);
+        $rentLines = $rentCountOnly ? $lines->where('category', 'rent') : $lines;
+        $numbers = $lines->pluck('installment_no')->sort()->values()->all();
 
-        if (count($installments) !== $count || $numbers !== range(1, $count)) {
-            $validator->errors()->add('installments', 'Installment numbers must run from 1 to the payment count.');
+        if ($rentLines->count() !== $count || $numbers !== range(1, $lines->count())) {
+            $validator->errors()->add('installments', $rentCountOnly
+                ? 'Rent installment numbers must match the rent payment count, and all line numbers must be sequential.'
+                : 'Installment numbers must run from 1 to the payment count.');
         }
 
         $hasAmounts = collect($installments)->every(static fn ($line): bool => is_array($line) && array_key_exists('amount', $line));
@@ -38,10 +42,11 @@ trait ValidatesAgreementInstallments
             return;
         }
 
-        $installments = collect($installments)->sortBy('installment_no')->values()->all();
+        $installments = $lines->sortBy('installment_no')->values();
         try {
             $totalCents = Money::toCents((string) $total);
-            $scheduleCents = collect($installments)->sum(fn (array $line): int => Money::toCents((string) $line['amount']));
+            $scheduleCents = ($rentCountOnly ? $installments->where('category', 'rent') : $installments)
+                ->sum(fn (array $line): int => Money::toCents((string) $line['amount']));
         } catch (InvalidArgumentException) {
             $validator->errors()->add('installments', 'Agreement and installment amounts must be valid decimal money values.');
 
@@ -51,8 +56,9 @@ trait ValidatesAgreementInstallments
             $validator->errors()->add('installments', 'Installment amounts must add up exactly to the agreement total.');
         }
 
+        $dateCheckedLines = $rentCountOnly ? $installments->where('category', 'rent') : $installments;
         $previousDate = null;
-        foreach ($installments as $line) {
+        foreach ($dateCheckedLines as $line) {
             $date = (string) $line['due_date'];
             if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
                 continue;

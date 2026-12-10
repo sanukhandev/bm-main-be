@@ -60,6 +60,12 @@ class TenantAgreement extends Model
             ->withTimestamps();
     }
 
+    public function leasedRooms(): BelongsToMany
+    {
+        return $this->belongsToMany(PropertyRoom::class, 'tenant_agreement_property_rooms', 'tenant_agreement_id', 'property_room_id')
+            ->withPivot(['branch_id', 'property_id'])->withTimestamps();
+    }
+
     public function installments(): HasMany
     {
         return $this->hasMany(TenantAgreementInstallment::class);

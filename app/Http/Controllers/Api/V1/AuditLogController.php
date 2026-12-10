@@ -13,7 +13,7 @@ class AuditLogController extends Controller
 {
     public function index(Request $request, BranchContext $context)
     {
-        $request->validate([
+        $filters = $request->validate([
             'date_from' => 'nullable|date', 'date_to' => 'nullable|date|after_or_equal:date_from',
             'actor_user_id' => 'nullable|integer', 'action' => 'nullable|string|max:100',
             'entity_type' => 'nullable|string|max:100', 'entity_id' => 'nullable|integer',
@@ -39,6 +39,6 @@ class AuditLogController extends Controller
                 });
             })->latest('created_at')->latest('id');
 
-        return AuditLogResource::collection($query->paginate(min((int) $request->query('per_page', 25), 100)));
+        return AuditLogResource::collection($query->paginate($filters['per_page'] ?? 25));
     }
 }

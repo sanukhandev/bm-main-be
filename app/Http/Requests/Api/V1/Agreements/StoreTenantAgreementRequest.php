@@ -27,6 +27,8 @@ class StoreTenantAgreementRequest extends FormRequest
             'properties' => ['required', 'array', 'min:1'],
             'properties.*.property_id' => ['required', 'integer', 'distinct', Rule::exists('properties', 'id')->where(fn ($query) => $query->where('branch_id', $branchId)->where('status', 'active'))],
             'properties.*.source_owner_agreement_id' => ['required', 'integer', Rule::exists('owner_agreements', 'id')->where(fn ($query) => $query->where('branch_id', $branchId))],
+            'properties.*.room_ids' => ['sometimes', 'array', 'min:1'],
+            'properties.*.room_ids.*' => ['integer', 'distinct', Rule::exists('property_rooms', 'id')->where(fn ($query) => $query->where('branch_id', $branchId))],
             'start_date' => ['required', 'date_format:Y-m-d'],
             'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'total_amount' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
@@ -63,10 +65,7 @@ class StoreTenantAgreementRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
-            if (count($this->input('installments', [])) !== (int) $this->input('payment_count')) {
-                $validator->errors()->add('installments', 'Installment schedule must match the number of installments.');
-            }
-            $this->validateInstallmentSchedule($validator, (int) $this->input('payment_count'), $this->input('total_amount'), $this->input('start_date'), $this->input('end_date'));
+            $this->validateInstallmentSchedule($validator, (int) $this->input('payment_count'), $this->input('total_amount'), $this->input('start_date'), $this->input('end_date'), true);
         });
     }
 }

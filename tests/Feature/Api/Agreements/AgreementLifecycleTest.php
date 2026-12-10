@@ -68,7 +68,7 @@ class AgreementLifecycleTest extends TestCase
             'currency_code' => 'AED',
             'payment_count' => 12,
             'payment_mode' => 'cash',
-            'installments' => $this->agreementInstallments(12),
+            'installments' => $this->agreementInstallments(12, '12000.00', now('Asia/Dubai')->toDateString()),
         ])->assertCreated()->json('data');
 
         $this->action('owner', $owner['id'], 'submit')->assertOk();
@@ -88,7 +88,7 @@ class AgreementLifecycleTest extends TestCase
             'currency_code' => 'AED',
             'payment_count' => 12,
             'payment_mode' => 'cash',
-            'installments' => $this->agreementInstallments(12),
+            'installments' => $this->agreementInstallments(12, '12000.00', $startDate),
         ])->assertCreated()->json('data');
 
         $this->action('owner', $owner['id'], 'submit')->assertOk();
@@ -153,7 +153,7 @@ class AgreementLifecycleTest extends TestCase
         ]);
         DB::table('owner_agreement_installments')->insert([
             'branch_id' => $this->branchA, 'owner_agreement_id' => $id, 'installment_no' => 1, 'due_date' => '2020-01-01',
-            'amount' => '1000.00', 'paid_amount' => '0.00', 'payment_mode' => 'cash', 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+            'amount' => '1000.00', 'paid_amount' => '0.00', 'category' => 'rent', 'particulars' => 'Rent installment 1', 'payment_mode' => 'cash', 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
         ]);
         DB::table('owner_agreement_properties')->insert([
             'branch_id' => $this->branchA, 'owner_agreement_id' => $id, 'property_id' => $this->propertyId, 'owner_customer_id' => $this->customerA, 'created_at' => now(), 'updated_at' => now(),
@@ -186,7 +186,7 @@ class AgreementLifecycleTest extends TestCase
         return $this->branchRequest()->postJson('/api/v1/owner-agreements', [
             'owner_customer_id' => $this->customerA, 'property_ids' => [$this->propertyId], 'start_date' => '2020-01-01',
             'end_date' => $endDate, 'total_amount' => '12000.00', 'currency_code' => 'AED', 'payment_count' => 12, 'payment_mode' => 'cash',
-            'installments' => $this->agreementInstallments(12),
+            'installments' => $this->agreementInstallments(12, '12000.00', '2020-01-01'),
         ])->assertCreated()->json('data');
     }
 

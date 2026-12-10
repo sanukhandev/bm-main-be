@@ -108,12 +108,27 @@ trait ApiScenario
         return $this->withHeader('X-Branch-Id', $branchId ?? (string) $this->branchA);
     }
 
-    protected function agreementInstallments(int $count): array
+    protected function agreementInstallments(int $count, ?string $totalAmount = null, ?string $startDate = null): array
     {
-        return array_map(fn (int $number) => [
-            'installment_no' => $number,
-            'category' => 'rent',
-            'particulars' => 'Test rent installment '.$number,
-        ], range(1, $count));
+        $baseCents = $totalAmount !== null ? intdiv((int) round(((float) $totalAmount) * 100), $count) : null;
+        $remainderCents = $totalAmount !== null ? ((int) round(((float) $totalAmount) * 100)) - ($baseCents * $count) : 0;
+        $start = $startDate !== null ? \Carbon\CarbonImmutable::parse($startDate) : null;
+
+        return array_map(function (int $number) use ($count, $baseCents, $remainderCents, $start): array {
+            $line = [
+                'installment_no' => $number,
+                'category' => 'rent',
+                'particulars' => 'Test rent installment '.$number,
+            ];
+            if ($baseCents !== null) {
+                $cents = $baseCents + ($number === $count ? $remainderCents : 0);
+                $line['amount'] = number_format($cents / 100, 2, '.', '');
+            }
+            if ($start !== null) {
+                $line['due_date'] = $start->addMonthsNoOverflow($number - 1)->toDateString();
+            }
+
+            return $line;
+        }, range(1, $count));
     }
 }

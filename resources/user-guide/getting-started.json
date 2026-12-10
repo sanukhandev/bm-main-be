@@ -1,0 +1,12 @@
+{
+  "id":"getting-started","title":"Getting Started","summary":"Sign in, confirm your branch, use the menu, and get help safely.","route":"/app/dashboard",
+  "sections":[
+    {"title":"Before you start","content":["You need an active user account. Your available pages and actions depend on the permissions assigned to your user in the active branch.","Always check the branch displayed in the application header before you view or save records. Records are kept separate by branch."]},
+    {"title":"Steps","steps":[{"title":"Sign in","details":"Enter your work email and password on the Login page."},{"title":"Confirm the active branch","details":"Use the branch shown in the header. If you have access to more than one branch, select the branch you need before opening records."},{"title":"Open a work area","details":"Use the side menu to open Dashboard, Customers, Properties, Agreements, Accounts, Billing, Maintenance, Reports, Administration, or Help."},{"title":"Save and check the result","details":"Complete the required inputs, save, and check the confirmation or validation message. Open the saved record to review its status and linked items."},{"title":"Ask for help","details":"Search Help or ask Zaakiy. When reporting an issue, include the page, active branch, record number, approximate time, action, visible error and request ID. Never share passwords or API keys."}]},
+    {"title":"Common access issues","content":["If a page is missing, your role may not include its permission. Ask your branch administrator or Super Admin to review access.","If a record is missing, check the active branch first. Do not assume a missing record is deleted."]}
+  ],
+  "fields":[{"label":"Email address","meaning":"The email address on your user account.","requirement":"required"},{"label":"Password","meaning":"Your account password.","requirement":"required"}],
+  "permissions":["Users see records in the active branch and only actions allowed by their permissions."],
+  "troubleshooting":[{"problem":"I cannot open a section","solution":"Confirm the active branch, then ask an administrator to check your assigned role and permissions."}],
+  "workflow":{"title":"Sign in and open a work area","mermaid":"flowchart TD\n A[Sign in] --> B{Account active?}\n B -- No --> C[Contact administrator]\n B -- Yes --> D[Confirm active branch]\n D --> E[Open authorized work area]","alt_text":"Sign in, verify that the account is active, confirm the branch, and open a work area allowed by your permissions."}
+}

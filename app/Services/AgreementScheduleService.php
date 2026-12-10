@@ -18,15 +18,22 @@ class AgreementScheduleService
         $date = CarbonImmutable::parse($startDate);
         $periodEnd = CarbonImmutable::parse($endDate);
 
-        for ($number = 1; $number <= $count; $number++) {
-            $line = $installments[$number - 1] ?? ['category' => 'rent', 'particulars' => 'Rent installment '.$number];
+        $lines = $installments ?: array_fill(0, $count, []);
+        $rentNumber = 0;
+        foreach ($lines as $index => $line) {
+            $number = (int) ($line['installment_no'] ?? $index + 1);
+            $line['category'] ??= 'rent';
+            $line['particulars'] ??= ucfirst($line['category']).' payment '.$number;
+            if ($line['category'] === 'rent') {
+                $rentNumber++;
+            }
             $step = match ($frequency) {
                 'quarterly' => 3,
                 'semi-annually' => 6,
                 'annually' => 12,
                 default => 1,
             };
-            $amount = array_key_exists('amount', $line) ? Money::toCents($line['amount']) : $base + ($number === 1 ? $remainder : 0);
+            $amount = array_key_exists('amount', $line) ? Money::toCents($line['amount']) : ($line['category'] === 'rent' ? $base + ($rentNumber === 1 ? $remainder : 0) : 0);
             DB::table($table)->insert([
                 'branch_id' => $branchId,
                 $foreignKey => $agreementId,
