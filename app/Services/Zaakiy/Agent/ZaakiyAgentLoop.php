@@ -46,11 +46,13 @@ class ZaakiyAgentLoop
         BranchContext $branch,
         callable $emit,
         ?string $responseLanguage = null,
+        array $history = [],
     ): array {
         $loopStart = hrtime(true);
         $resolvedThread = $thread instanceof ZaakiyThread
             ? $thread
             : $this->resolveThread($thread, $user, $branch);
+        $isNewThread = $resolvedThread === null;
         if ($resolvedThread === null) {
             $resolvedThread = new ZaakiyThread;
             $resolvedThread->forceFill([
@@ -70,7 +72,7 @@ class ZaakiyAgentLoop
             'content' => $message,
         ])->save();
 
-        $contents = $this->buildHistoryContents($resolvedThread);
+        $contents = $this->buildHistoryContents($resolvedThread, $isNewThread ? $history : []);
         $systemInstruction = $this->systemInstruction($branch, $responseLanguage);
         $declarations = $this->registry->declarationsFor($user, $branch->id());
 
@@ -265,13 +267,27 @@ class ZaakiyAgentLoop
         ];
     }
 
-    /** @return array<int, array<string, mixed>> */
-    private function buildHistoryContents(ZaakiyThread $thread): array
+    /**
+     * @param  array<int, mixed>  $clientHistory
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildHistoryContents(ZaakiyThread $thread, array $clientHistory = []): array
     {
+        $contents = [];
+        foreach (array_slice($clientHistory, -11) as $item) {
+            if (! is_array($item) || ! in_array($item['role'] ?? null, ['user', 'model'], true) || ! is_string($item['text'] ?? null)) {
+                continue;
+            }
+            $contents[] = [
+                'role' => $item['role'],
+                'parts' => [['text' => $item['text']]],
+            ];
+        }
+
         $messages = ZaakiyMessage::query()
             ->where('thread_id', $thread->id)
             ->orderByDesc('id')
-            ->limit(12)
+            ->limit(max(1, 12 - count($contents)))
             ->get(['role', 'content'])
             ->reverse()
             ->values();
@@ -284,6 +300,7 @@ class ZaakiyAgentLoop
             ];
         }
 
+        $contents = array_slice($contents, -12);
         while (($contents[0]['role'] ?? null) === 'model') {
             array_shift($contents);
         }

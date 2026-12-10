@@ -44,7 +44,7 @@ final class Property360Skill implements ZaakiyReadSkill
         $tenant = $currentTenants->first();
         $owner = $this->currentOwnerAgreement($property, $branchId, $today);
         $roomTotal = (int) $property->rooms()->where('branch_id', $branchId)->count();
-        $currentOccupancy = $this->occupancy->currentByProperty($branchId, $today)->where('property_id', $property->id)->first();
+        $currentOccupancy = $this->occupancy->currentByProperty($branchId, $today)->where('links.property_id', $property->id)->first();
         $occupiedRoomCount = $this->occupancy->occupiedRoomCount($roomTotal, (int) ($currentOccupancy->occupied_room_count ?? 0), (int) ($currentOccupancy->whole_unit_count ?? 0));
         $occupancyStatus = $this->occupancy->status($roomTotal, $occupiedRoomCount, (int) ($currentOccupancy->whole_unit_count ?? 0));
         if ($occupancyStatus === 'vacant' && $futureTenant) $occupancyStatus = 'future_occupied';

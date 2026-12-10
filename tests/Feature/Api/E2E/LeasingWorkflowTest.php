@@ -36,6 +36,7 @@ class LeasingWorkflowTest extends TestCase
                 'property_code' => 'E2E-PROP-001',
                 'property_type' => 'apartment',
                 'name' => 'E2E Flat',
+                'building_name' => 'E2E Tower',
             ])->assertCreated()->json('data');
 
         $this->withHeader('X-Branch-Id', (string) $this->branchA)

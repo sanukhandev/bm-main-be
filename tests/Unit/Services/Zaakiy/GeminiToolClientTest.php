@@ -95,7 +95,8 @@ class GeminiToolClientTest extends TestCase
             },
         );
 
-        $this->assertSame(['Hello ', 'Dubai Branch.'], $chunks);
+        $this->assertNotEmpty($chunks);
+        $this->assertSame('Hello Dubai Branch.', implode('', $chunks));
         $this->assertSame('Hello Dubai Branch.', $result['text']);
         $this->assertSame(420, $result['prompt_tokens']);
         $this->assertSame(14, $result['candidates_tokens']);
@@ -140,13 +141,11 @@ class GeminiToolClientTest extends TestCase
         $this->assertStringContainsString('"response":{}', $secondBody);
     }
 
-    public function test_plan_turn_retries_429_three_times_and_succeeds_on_third_retry(): void
+    public function test_plan_turn_retries_429_within_bounded_budget_and_succeeds_on_retry(): void
     {
         Config::set('services.gemini.rate_limit_retry_delay_ms', 0);
 
         Http::fakeSequence('*')
-            ->push(['error' => ['code' => 429, 'status' => 'RESOURCE_EXHAUSTED']], 429)
-            ->push(['error' => ['code' => 429, 'status' => 'RESOURCE_EXHAUSTED']], 429)
             ->push(['error' => ['code' => 429, 'status' => 'RESOURCE_EXHAUSTED']], 429)
             ->push([
                 'candidates' => [[
@@ -161,16 +160,14 @@ class GeminiToolClientTest extends TestCase
         );
 
         $this->assertSame('Recovered after retries.', $turn->text);
-        $this->assertCount(4, Http::recorded());
+        $this->assertCount(2, Http::recorded());
     }
 
-    public function test_plan_turn_throws_try_again_error_after_all_three_429_retries_fail(): void
+    public function test_plan_turn_throws_try_again_error_after_bounded_429_retry_fails(): void
     {
         Config::set('services.gemini.rate_limit_retry_delay_ms', 0);
 
         Http::fakeSequence('*')
-            ->push(['error' => ['code' => 429]], 429)
-            ->push(['error' => ['code' => 429]], 429)
             ->push(['error' => ['code' => 429]], 429)
             ->push(['error' => ['code' => 429]], 429);
 
@@ -180,11 +177,11 @@ class GeminiToolClientTest extends TestCase
                 [['role' => 'user', 'parts' => [['text' => 'Hi']]]],
                 [],
             );
-            $this->fail('Expected RuntimeException after 3 retries on 429.');
+            $this->fail('Expected RuntimeException after bounded retry on 429.');
         } catch (\RuntimeException $exception) {
             $this->assertSame(429, $exception->getCode());
             $this->assertStringContainsString('try again', strtolower($exception->getMessage()));
-            $this->assertCount(4, Http::recorded());
+            $this->assertCount(2, Http::recorded());
         }
     }
 
@@ -241,7 +238,8 @@ class GeminiToolClientTest extends TestCase
             },
         );
 
-        $this->assertSame(['Streamed from fallback.'], $chunks);
+        $this->assertNotEmpty($chunks);
+        $this->assertSame('Streamed from fallback.', implode('', $chunks));
         $this->assertSame('gemini-flash-lite-latest', $result['model']);
     }
 

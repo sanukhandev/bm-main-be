@@ -361,6 +361,8 @@ class ZaakiyActionProposalHitlTest extends TestCase
             'due_date' => now()->addMonth()->toDateString(),
             'amount' => 120000,
             'paid_amount' => 0,
+            'category' => 'rent',
+            'particulars' => 'Rent Installment 1',
             'payment_mode' => 'cheque',
             'status' => 'pending',
             'created_at' => now(),

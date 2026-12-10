@@ -518,6 +518,7 @@ class ApiFoundationTest extends TestCase
                 'property_code' => 'PROP-001',
                 'property_type' => 'apartment',
                 'name' => 'Flat 101',
+                'building_name' => 'Al Madeena Tower',
                 'plot_number' => 'PLOT-101',
                 'usage' => 'residential',
                 'landmark' => 'Near Central Park',
@@ -541,6 +542,8 @@ class ApiFoundationTest extends TestCase
                 'payment_mode' => 'bank_transfer',
                 'installments' => array_map(fn (int $number) => [
                     'installment_no' => $number,
+                    'due_date' => sprintf('2026-%02d-01', $number),
+                    'amount' => '1000.00',
                     'category' => 'rent',
                     'particulars' => 'Rent installment '.$number,
                 ], range(1, 12)),
@@ -564,6 +567,8 @@ class ApiFoundationTest extends TestCase
                 'payment_mode' => 'cash',
                 'installments' => array_map(fn (int $number) => [
                     'installment_no' => $number,
+                    'due_date' => sprintf('2026-%02d-01', $number),
+                    'amount' => '2000.00',
                     'category' => 'rent',
                     'particulars' => 'Rent installment '.$number,
                 ], range(1, 12)),
@@ -619,6 +624,7 @@ class ApiFoundationTest extends TestCase
                     'property_code' => 'USAGE-'.($index + 1),
                     'property_type' => 'apartment',
                     'name' => 'Usage Property '.($index + 1),
+                    'building_name' => 'Usage Tower',
                     'usage' => $usage,
                 ])
                 ->assertCreated()
@@ -631,6 +637,7 @@ class ApiFoundationTest extends TestCase
                 'property_code' => 'USAGE-INVALID',
                 'property_type' => 'apartment',
                 'name' => 'Invalid Usage Property',
+                'building_name' => 'Usage Tower',
                 'usage' => 'industrial',
             ])
             ->assertUnprocessable()

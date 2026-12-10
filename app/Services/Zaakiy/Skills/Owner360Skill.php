@@ -39,7 +39,7 @@ final class Owner360Skill implements ZaakiyReadSkill
         $financial = $context->can('accounts.view');
         $properties = Property::query()->forBranch($branchId)->where('owner_customer_id', $owner->id)->latest('id')->get();
         $propertyIds = $properties->pluck('id')->all();
-        $occupancies = $this->occupancy->currentByProperty($branchId, $today)->whereIn('property_id', $propertyIds)->get()->keyBy('property_id');
+        $occupancies = $this->occupancy->currentByProperty($branchId, $today)->whereIn('links.property_id', $propertyIds)->get()->keyBy('property_id');
         $roomTotals = $this->occupancy->roomTotals($branchId)->whereIn('property_id', $propertyIds)->get()->keyBy('property_id');
         $agreements = OwnerAgreement::query()->forBranch($branchId)->where('owner_customer_id', $owner->id)
             ->whereNotIn('status', ['draft', 'cancelled', 'terminated'])->with('properties')->latest('id')->limit(5)->get();
