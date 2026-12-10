@@ -8,6 +8,7 @@ use App\Models\ZaakiyMessage;
 use App\Models\ZaakiyThread;
 use App\Models\ZaakiyToolRun;
 use App\Services\Zaakiy\SensitiveDataFilter;
+use App\Services\Zaakiy\VoiceText;
 use App\Services\Zaakiy\ZaakiyPresentationBuilder;
 use App\Support\Branch\BranchContext;
 use Illuminate\Support\Str;
@@ -82,6 +83,7 @@ class ZaakiyAgentLoop
         $candidatesTokens = 0;
         $modelUsed = (string) config('services.gemini.model', 'gemini-flash-latest');
         $finalText = null;
+        $voiceText = null;
         $allBlocks = [];
         $allNavigations = [];
         $seenNavKeys = [];
@@ -95,9 +97,11 @@ class ZaakiyAgentLoop
             $modelUsed = $turn->model;
 
             if ($turn->functionCalls === []) {
-                $finalText = ($turn->text !== null && trim($turn->text) !== '')
-                    ? $turn->text
+                $answer = VoiceText::split($turn->text ?? '');
+                $finalText = $answer['text'] !== ''
+                    ? $answer['text']
                     : 'I could not find enough verified information to answer that. Please try rephrasing your question.';
+                $voiceText = $answer['voice_text'];
                 $emit('token', ['text' => $finalText]);
                 break;
             }
@@ -210,6 +214,7 @@ class ZaakiyAgentLoop
             $finalText = trim($streamed['text']) !== ''
                 ? $streamed['text']
                 : 'Here is the summary based on the verified branch records retrieved.';
+            $voiceText = $streamed['voice_text'] ?? VoiceText::fallback($finalText);
             $promptTokens += $streamed['prompt_tokens'];
             $candidatesTokens += $streamed['candidates_tokens'];
             $modelUsed = $streamed['model'];
@@ -223,6 +228,7 @@ class ZaakiyAgentLoop
             'thread_id' => $resolvedThread->id,
             'role' => 'model',
             'content' => $finalText,
+            'voice_text' => $voiceText ?? VoiceText::fallback($finalText),
             'blocks_json' => $allBlocks !== [] ? $allBlocks : null,
             'navigation_json' => $allNavigations !== [] ? $allNavigations : null,
             'model' => $modelUsed,
@@ -248,6 +254,7 @@ class ZaakiyAgentLoop
         $emit('done', [
             'thread_id' => $resolvedThread->uuid,
             'message_id' => $assistantMessage->id,
+            'voice_text' => $assistantMessage->voice_text,
             'context' => null,
         ]);
 
@@ -338,6 +345,7 @@ class ZaakiyAgentLoop
             '6. For operational action requests (creating work orders, updating work order status, drafting customers, posting petty cash, advancing agreement lifecycles, or opening prefilled forms), call the matching propose_* tool after looking up any required IDs. Never claim an action has already been executed before the user clicks Confirm.',
             '7. Answer in concise, clear business language grounded strictly in verified tool results.',
             '8. For product how-to questions, call search_erp_faq before giving steps; explain the English guide in the user\'s language (English, Arabic, or Malayalam), preserve exact English screen and field labels, and never invent required inputs or claim an unconfirmed action was completed.',
+            '9. For every final answer, append a newline followed by the exact marker [[VOICE_TEXT]] on its own line, then a concise plain-text spoken version (at most two short sentences, maximum 500 characters) in the user\'s language. Do not include the marker or spoken version in the visible answer before the marker.',
         ]);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services\Zaakiy\Agent;
 
+use App\Services\Zaakiy\VoiceTextStream;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -87,7 +88,7 @@ class GeminiToolClient
 
     /**
      * @param  array<int, array<string, mixed>>  $contents
-     * @return array{text: string, prompt_tokens: int, candidates_tokens: int, model: string}
+     * @return array{text: string, voice_text: ?string, prompt_tokens: int, candidates_tokens: int, model: string}
      */
     public function streamFinal(
         string $systemInstruction,
@@ -114,8 +115,15 @@ class GeminiToolClient
         $body = $response->toPsrResponse()->getBody();
         $buffer = '';
         $fullText = '';
+        $voiceStream = new VoiceTextStream;
         $promptTokens = 0;
         $candidatesTokens = 0;
+        $emitText = static function (string $text) use (&$fullText, $onToken): void {
+            if ($text !== '') {
+                $fullText .= $text;
+                $onToken($text);
+            }
+        };
 
         while (! $body->eof()) {
             $buffer .= $body->read(1024);
@@ -140,15 +148,18 @@ class GeminiToolClient
                 }
                 foreach ((array) ($chunk['candidates'][0]['content']['parts'] ?? []) as $part) {
                     if (is_array($part) && is_string($part['text'] ?? null) && $part['text'] !== '' && ! ($part['thought'] ?? false)) {
-                        $fullText .= $part['text'];
-                        $onToken($part['text']);
+                        $emitText($voiceStream->append($part['text']));
                     }
                 }
             }
         }
 
+        $voiceResult = $voiceStream->finish();
+        $emitText($voiceResult['visible']);
+
         return [
             'text' => $fullText,
+            'voice_text' => $voiceResult['voice_text'],
             'prompt_tokens' => $promptTokens,
             'candidates_tokens' => $candidatesTokens,
             'model' => $resolvedModel,

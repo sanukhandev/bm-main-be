@@ -41,6 +41,7 @@ class ZaakiyThreadController extends Controller
             'id' => $message->id,
             'role' => $message->role,
             'text' => $message->content,
+            'voice_text' => $message->voice_text,
             'blocks' => $message->blocks_json ?? [],
             'actions' => $message->navigation_json ?? [],
             'feedback' => $message->feedback,
