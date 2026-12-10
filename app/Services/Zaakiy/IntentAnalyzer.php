@@ -149,7 +149,11 @@ class IntentAnalyzer
             $modules = ['customers'];
             $intent = preg_match('/agreement/', $effective) === 1 ? 'customer.agreements' : 'customer.details';
             $operation = 'search';
-            $entities[] = preg_match('/tenant/', $effective) === 1 ? 'tenant' : 'owner';
+            if (preg_match('/tenant/', $effective) === 1) {
+                $entities[] = 'tenant';
+            } elseif (preg_match('/owner/', $effective) === 1) {
+                $entities[] = 'owner';
+            }
         } elseif (preg_match('/agreement|lease/', $effective) === 1) {
             $modules = ['agreements'];
             $intent = 'agreement.status_summary';

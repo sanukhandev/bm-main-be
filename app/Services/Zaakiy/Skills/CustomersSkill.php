@@ -5,10 +5,11 @@ namespace App\Services\Zaakiy\Skills;
 use App\Models\User;
 use App\Services\Zaakiy\ZaakiySkill;
 use App\Support\Branch\BranchContext;
-use Illuminate\Support\Facades\DB;
 
 class CustomersSkill implements ZaakiySkill
 {
+    public function __construct(private readonly CustomerCountsSkill $counts) {}
+
     public function matches(string $message): bool
     {
         return preg_match('/owner|owners|tenant|tenants|customer|customers/i', $message) === 1;
@@ -17,9 +18,13 @@ class CustomersSkill implements ZaakiySkill
     public function run(string $message, User $user, BranchContext $branch): array
     {
         $branchId = $branch->branch()->id;
-        $count = fn (string $role) => DB::table('customer_role_assignments as roles')->join('customers', 'customers.id', '=', 'roles.customer_id')->where('roles.branch_id', $branchId)->where('roles.role', $role)->where('customers.status', 'active')->whereNull('customers.deleted_at')->count();
-        $route = preg_match('/tenant/i', $message) === 1 ? ['label' => 'Open Tenants', 'url' => '/app/customers/tenants'] : ['label' => 'Open Owners', 'url' => '/app/customers/owners'];
+        $route = match (true) {
+            preg_match('/tenant/i', $message) === 1 => ['label' => 'Open Tenants', 'url' => '/app/customers/tenants'],
+            preg_match('/owner/i', $message) === 1 => ['label' => 'Open Owners', 'url' => '/app/customers/owners'],
+            preg_match('/vendor/i', $message) === 1 => ['label' => 'Open Vendors', 'url' => '/app/customers/vendors'],
+            default => ['label' => 'Open Customers', 'url' => '/app/customers'],
+        };
 
-        return ['skill' => 'customers', 'data' => ['owners' => $count('owner'), 'tenants' => $count('tenant')], 'navigation' => $route];
+        return ['skill' => 'customers', 'data' => $this->counts->metricsForBranch($branchId), 'navigation' => $route];
     }
 }

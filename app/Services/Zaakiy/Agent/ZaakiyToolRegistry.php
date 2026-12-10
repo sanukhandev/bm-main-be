@@ -20,6 +20,7 @@ use App\Services\Zaakiy\SensitiveDataFilter;
 use App\Services\Zaakiy\Skills\Agreement360Skill;
 use App\Services\Zaakiy\Skills\AgreementRiskSkill;
 use App\Services\Zaakiy\Skills\CollectionsHealthSkill;
+use App\Services\Zaakiy\Skills\CustomerCountsSkill;
 use App\Services\Zaakiy\Skills\MaintenanceIntelligenceSkill;
 use App\Services\Zaakiy\Skills\ManagementBriefingSkill;
 use App\Services\Zaakiy\Skills\Owner360Skill;
@@ -43,6 +44,7 @@ class ZaakiyToolRegistry
         Owner360Skill $owner360,
         Agreement360Skill $agreement360,
         CollectionsHealthSkill $collectionsHealth,
+        CustomerCountsSkill $customerCounts,
         VacancyAnalysisSkill $vacancyAnalysis,
         AgreementRiskSkill $agreementRisk,
         RenewalIntelligenceSkill $renewalIntelligence,
@@ -66,6 +68,7 @@ class ZaakiyToolRegistry
             new Entity360ReadTool('get_tenant_360', 'Loading tenant 360 profile...', 'Get complete tenant profile including active leases, rented properties, receivables (if accounts.view), and open work orders.', 'tenant_360', 'tenant_id', 'tenant', $tenant360),
             new Entity360ReadTool('get_owner_360', 'Loading owner 360 profile...', 'Get complete owner profile including owned properties, occupancy, active owner agreements, and payables (if accounts.view).', 'owner_360', 'owner_id', 'owner', $owner360),
             new Entity360ReadTool('get_agreement_360', 'Loading agreement 360 details...', 'Get complete details of an owner or tenant agreement including linked properties, schedule status, and financials (if accounts.view).', 'agreement_360', 'agreement_id', 'agreement', $agreement360, true),
+            new AnalyticsReadTool('get_customer_counts', 'Counting branch customers...', 'Get verified distinct customer counts for the active branch. Always use for questions asking how many customers, owners, tenants, or vendors there are. Returns the all-status total plus owner, tenant, and vendor role breakdowns. A customer can have multiple roles, so role counts may overlap and must not be added to calculate the total.', 'customers', 'customer_count', $customerCounts),
             new AnalyticsReadTool('get_collections_health', 'Analyzing tenant collections...', 'Analyze inward rent collections, outstanding/overdue receivables, upcoming installments, and pending/bounced cheques.', 'collections_health', 'collections_summary', $collectionsHealth, ['accounts.view'], ['collections_health', 'collections_summary', 'outstanding_receivables', 'overdue_receivables', 'upcoming_collections', 'collection_cheques']),
             new AnalyticsReadTool('get_vacancy_analysis', 'Analyzing occupancy and vacancy...', 'Analyze property occupancy rate, vacant units, upcoming vacancies, and vacant units with maintenance issues.', 'vacancy_analysis', 'vacancy_analysis', $vacancyAnalysis, [], ['vacancy_analysis', 'occupancy_summary', 'vacant_properties', 'property_availability', 'upcoming_vacancy'], [
                 'property_type' => ['type' => 'STRING', 'enum' => $propertyTypes],
