@@ -8,17 +8,14 @@ return new class extends Migration
     public function up(): void
     {
         DB::transaction(function (): void {
-            $propertyWorkOrderIds = DB::table('work_orders')
-                ->select('id')
-                ->whereIn('property_id', DB::table('properties')->select('id'));
-            $workOrderPaymentIds = DB::table('work_order_payments')
-                ->select('id')
-                ->whereIn('work_order_id', $propertyWorkOrderIds);
-            $agreementAdditionalPaymentIds = DB::table('agreement_additional_payments')->select('id');
-            $ownerInstallmentIds = DB::table('owner_agreement_installments')->select('id');
-            $tenantInstallmentIds = DB::table('tenant_agreement_installments')->select('id');
-            $ownerAgreementIds = DB::table('owner_agreements')->select('id');
-            $tenantAgreementIds = DB::table('tenant_agreements')->select('id');
+            $propertyIds = DB::table('properties')->pluck('id')->all();
+            $propertyWorkOrderIds = DB::table('work_orders')->whereIn('property_id', $propertyIds)->pluck('id')->all();
+            $workOrderPaymentIds = DB::table('work_order_payments')->whereIn('work_order_id', $propertyWorkOrderIds)->pluck('id')->all();
+            $agreementAdditionalPaymentIds = DB::table('agreement_additional_payments')->pluck('id')->all();
+            $ownerInstallmentIds = DB::table('owner_agreement_installments')->pluck('id')->all();
+            $tenantInstallmentIds = DB::table('tenant_agreement_installments')->pluck('id')->all();
+            $ownerAgreementIds = DB::table('owner_agreements')->pluck('id')->all();
+            $tenantAgreementIds = DB::table('tenant_agreements')->pluck('id')->all();
 
             $agreementPaymentTransactionIds = DB::table('account_transactions')
                 ->select('id')
@@ -30,20 +27,25 @@ return new class extends Migration
                             'owner_agreement_additional_payment',
                             'tenant_agreement_additional_payment',
                         ])->whereIn('source_id', $agreementAdditionalPaymentIds));
-                });
+                })
+                ->pluck('id')
+                ->all();
             $allocatedAgreementTransactionIds = DB::table('account_transaction_allocations')
-                ->select('account_transaction_id')
                 ->where(fn ($query) => $query->whereIn('owner_agreement_installment_id', $ownerInstallmentIds)
-                    ->orWhereIn('tenant_agreement_installment_id', $tenantInstallmentIds));
+                    ->orWhereIn('tenant_agreement_installment_id', $tenantInstallmentIds))
+                ->pluck('account_transaction_id')
+                ->all();
             $workOrderPaymentTransactionIds = DB::table('account_transactions')
                 ->select('id')
                 ->where('source_type', 'work_order_payment')
-                ->whereIn('source_id', $workOrderPaymentIds);
-            $paymentTransactionIds = DB::table('account_transactions')
-                ->select('id')
-                ->where(fn ($query) => $query->whereIn('id', $agreementPaymentTransactionIds)
-                    ->orWhereIn('id', $allocatedAgreementTransactionIds)
-                    ->orWhereIn('id', $workOrderPaymentTransactionIds));
+                ->whereIn('source_id', $workOrderPaymentIds)
+                ->pluck('id')
+                ->all();
+            $paymentTransactionIds = array_values(array_unique(array_merge(
+                $agreementPaymentTransactionIds,
+                $allocatedAgreementTransactionIds,
+                $workOrderPaymentTransactionIds,
+            )));
 
             DB::table('account_transaction_allocations')
                 ->where(fn ($query) => $query->whereIn('account_transaction_id', $paymentTransactionIds)
