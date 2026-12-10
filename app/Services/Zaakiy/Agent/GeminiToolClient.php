@@ -13,6 +13,8 @@ class GeminiToolClient
 {
     private const MAX_LINE_BYTES = 65536;
 
+    private const MAX_REQUEST_DURATION_SECONDS = 90;
+
     /**
      * @param  array<int, array<string, mixed>>  $contents
      * @param  array<int, array<string, mixed>>  $toolDeclarations
@@ -162,6 +164,7 @@ class GeminiToolClient
      */
     private function postWithFailoverAndRetry(array $models, string $method, array $payload, string $key, bool $stream): array
     {
+        $deadline = microtime(true) + self::MAX_REQUEST_DURATION_SECONDS;
         $rateLimitRetries = 0;
         $serverRetries = 0;
         $maxRateLimitRetries = min(1, max(0, (int) config('services.gemini.rate_limit_retries', 1)));
@@ -171,18 +174,23 @@ class GeminiToolClient
         $lastModel = $models[0] ?? 'gemini-flash-latest';
         $lastException = null;
 
-        while (true) {
+        while (microtime(true) < $deadline) {
             $sawRateLimit = false;
             $sawTransientServerError = false;
 
             foreach ($models as $index => $candidateModel) {
+                $remaining = $deadline - microtime(true);
+                if ($remaining <= 0) {
+                    break 2;
+                }
+
                 $lastModel = $candidateModel;
                 $url = $this->endpoint($candidateModel, $method).($stream ? '?alt=sse' : '');
 
                 try {
                     $request = Http::withHeaders(['x-goog-api-key' => $key])
-                        ->timeout(30)
-                        ->connectTimeout(10)
+                        ->timeout(min(30, $remaining))
+                        ->connectTimeout(min(10, max(1, (int) ceil($remaining))))
                         ->acceptJson();
                     if ($stream) {
                         $request = $request->withOptions(['stream' => true]);
@@ -239,7 +247,8 @@ class GeminiToolClient
                     'delay_ms' => $rateLimitDelayMs,
                 ]);
                 if ($rateLimitDelayMs > 0) {
-                    usleep($rateLimitDelayMs * 1000);
+                    $remaining = max(0, $deadline - microtime(true));
+                    usleep((int) (min($rateLimitDelayMs, $remaining * 1000) * 1000));
                 }
 
                 continue;
@@ -247,7 +256,8 @@ class GeminiToolClient
 
             if ($sawTransientServerError && $serverRetries < $maxServerRetries) {
                 $serverRetries++;
-                usleep(400_000);
+                $remaining = max(0, $deadline - microtime(true));
+                usleep((int) (min(400, $remaining * 1000) * 1000));
 
                 continue;
             }

@@ -20,7 +20,9 @@ class PostManualAccountTransaction
     {
         return DB::transaction(function () use ($branch, $data, $userId, $idempotencyKey) {
             DB::table('branches')->where('id', $branch->id)->lockForUpdate()->first();
-            $existing = AccountTransaction::query()->where('branch_id', $branch->id)->where('idempotency_key', $idempotencyKey)->first();
+            $existing = $idempotencyKey
+                ? AccountTransaction::query()->where('branch_id', $branch->id)->where('idempotency_key', $idempotencyKey)->first()
+                : null;
             if ($existing) {
                 if ($existing->source_type !== 'manual' || $existing->direction->value !== $data['direction'] || Money::toCents((string) $existing->amount) !== Money::toCents((string) $data['amount'])) {
                     throw new ApiException('IDEMPOTENCY_KEY_CONFLICT', 'This idempotency key was used for a different payment.', 409);

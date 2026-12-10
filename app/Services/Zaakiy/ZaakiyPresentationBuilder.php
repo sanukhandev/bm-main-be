@@ -29,6 +29,19 @@ final class ZaakiyPresentationBuilder
             $this->add($events, 'sections', ['sections' => $this->sections($result['breakdowns'] ?? [])]);
             $this->add($events, 'warnings', ['warnings' => array_slice($this->safeList($result['warnings'] ?? []), 0, self::MAX_ITEMS)]);
             $this->add($events, 'suggestions', ['suggestions' => array_slice(array_values(array_filter($result['suggested_followups'] ?? [], 'is_string')), 0, 5)]);
+            $workflow = $result['workflow'] ?? null;
+            if (is_array($workflow)
+                && is_string($workflow['title'] ?? null)
+                && is_string($workflow['mermaid'] ?? null)
+                && is_string($workflow['alt_text'] ?? null)
+                && mb_strlen($workflow['mermaid']) <= 6000
+                && trim($workflow['mermaid']) !== '') {
+                $this->add($events, 'workflow', ['workflow' => [
+                    'title' => mb_substr($workflow['title'], 0, 120),
+                    'mermaid' => $workflow['mermaid'],
+                    'alt_text' => mb_substr($workflow['alt_text'], 0, 600),
+                ]]);
+            }
         }
 
         return $this->filter->clean($events);

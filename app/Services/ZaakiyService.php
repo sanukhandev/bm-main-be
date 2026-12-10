@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Http\Client\ConnectionException;
 use RuntimeException;
 
 class ZaakiyService
@@ -54,19 +55,31 @@ PROMPT;
         ];
 
         $response = null;
-        for ($attempt = 1; $attempt <= 3; $attempt++) {
-            $response = Http::withOptions(['stream' => true])
-                ->withHeaders(['x-goog-api-key' => $key])
-                ->timeout(90)
-                ->connectTimeout(15)
-                ->acceptJson()
-                ->post($url.'?alt=sse', $payload);
+        $deadline = microtime(true) + 90;
+        for ($attempt = 1; $attempt <= 3 && microtime(true) < $deadline; $attempt++) {
+            $remaining = $deadline - microtime(true);
+            try {
+                $response = Http::withOptions(['stream' => true])
+                    ->withHeaders(['x-goog-api-key' => $key])
+                    ->timeout(min(30, $remaining))
+                    ->connectTimeout(min(15, max(1, (int) ceil($remaining))))
+                    ->acceptJson()
+                    ->post($url.'?alt=sse', $payload);
+            } catch (ConnectionException $exception) {
+                if ($attempt === 3 || microtime(true) >= $deadline) {
+                    throw new RuntimeException('Zaakiy is temporarily unavailable. Please try again shortly.', 0, $exception);
+                }
+            }
 
-            if (! in_array($response->status(), [429, 500, 502, 503, 504], true) || $attempt === 3) {
+            if ($response && (! in_array($response->status(), [429, 500, 502, 503, 504], true) || $attempt === 3)) {
                 break;
             }
 
-            usleep($attempt * 500_000);
+            $remaining = max(0, $deadline - microtime(true));
+            $delay = min($attempt * 500_000, (int) ($remaining * 1_000_000));
+            if ($delay > 0) {
+                usleep($delay);
+            }
         }
 
         if ($response === null) {

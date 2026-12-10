@@ -1,0 +1,11 @@
+{
+  "id":"dashboard-reports","title":"Dashboard and Reports","summary":"Read operational and financial dashboards, filter reports, and print management reports.","route":"/app/dashboard",
+  "sections":[
+    {"title":"Dashboard","content":["The Dashboard summarizes branch operations such as customers, properties, current agreements, occupancy, expiring agreements and open maintenance. Financial metrics and account pages require accounts.view.","Dashboard figures are snapshots of the active branch. Open the linked page or report to inspect underlying records and dates."]},
+    {"title":"Operational reports","content":["Open Reports for owner agreements, tenant agreements, agreement expiry, tenant outstanding, owner payable, receipt vouchers, payment vouchers, daily cash movement, petty cash, and Intelligent Report.","Use date, status, search, and other displayed filters to narrow results. Agreement expiry can be filtered by agreement type and date. Clear filters to return to the default view."]},
+    {"title":"Intelligent Report","content":["The Intelligent Report combines verified operational and financial indicators such as cash, collections, occupancy, trends and deterministic findings. It is a management tool, not a statutory Profit and Loss statement. Use the print/PDF action for a report copy when available."]}
+  ],
+  "fields":[{"label":"Date from / Date to","meaning":"Limits report results to a date range when supported.","requirement":"optional"},{"label":"Status","meaning":"Filters records by their current status where supported.","requirement":"optional"},{"label":"Search","meaning":"Finds records by a supported name, code, document number or description.","requirement":"optional"}],
+  "permissions":["Some financial reports, account dashboards and Intelligent Report require accounts.view. Restricted metrics are not zero; ask an administrator to review your permission if you need access."],
+  "workflow":{"title":"Find and review a report","mermaid":"flowchart TD\n A[Open Dashboard or Reports] --> B[Choose a report]\n B --> C[Set optional filters]\n C --> D[Apply filters]\n D --> E[Review totals and rows]\n E --> F[Open source record]\n E --> G[Print or export when available]","alt_text":"Choose a dashboard or report, set optional filters, apply them, review the results, and open source records or print when available."}
+}

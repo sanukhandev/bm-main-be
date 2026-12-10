@@ -25,7 +25,7 @@ class BillingController extends Controller
 {
     public function quotations(Request $request, BranchContext $context)
     {
-        return QuotationResource::collection(Quotation::query()->forBranch($context->id())->with(['workOrder', 'vendor'])->latest()->paginate(min((int) $request->query('per_page', 25), 100)));
+        return QuotationResource::collection(Quotation::query()->forBranch($context->id())->with(['workOrder', 'vendor'])->latest()->paginate($this->perPage($request)));
     }
 
     public function quotation(int $quotation, BranchContext $context)
@@ -82,7 +82,7 @@ class BillingController extends Controller
 
     public function invoices(Request $request, BranchContext $context)
     {
-        return InvoiceResource::collection(Invoice::query()->forBranch($context->id())->with(['quotation', 'workOrder', 'vendor'])->latest()->paginate(min((int) $request->query('per_page', 25), 100)));
+        return InvoiceResource::collection(Invoice::query()->forBranch($context->id())->with(['quotation', 'workOrder', 'vendor'])->latest()->paginate($this->perPage($request)));
     }
 
     public function invoice(int $invoice, BranchContext $context)
@@ -128,5 +128,10 @@ class BillingController extends Controller
         } $line->update(['status' => 'defaulted']);
 
         return new BillingPaymentResource($line->refresh());
+    }
+
+    private function perPage(Request $request): int
+    {
+        return $request->validate(['per_page' => ['nullable', 'integer', 'min:1', 'max:100']])['per_page'] ?? 25;
     }
 }

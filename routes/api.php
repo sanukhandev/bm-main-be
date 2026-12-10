@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\Auth\AuthController;
 use App\Http\Controllers\Api\V1\BillingController;
 use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\HelpGuideController;
 use App\Http\Controllers\Api\V1\IntelligentReportController;
 use App\Http\Controllers\Api\V1\MaintenanceController;
 use App\Http\Controllers\Api\V1\OwnerAgreementController;
@@ -52,6 +53,8 @@ Route::prefix('v1')->group(function () {
     });
 
     Route::middleware(['api.json', 'auth:sanctum', 'user.active', 'branch.context', 'throttle:api'])->group(function () {
+        Route::get('/help/guides', [HelpGuideController::class, 'index']);
+        Route::get('/help/guides/{pageId}', [HelpGuideController::class, 'show'])->where('pageId', '[a-z0-9-]+');
         Route::post('/customers/identity-extract', [CustomerController::class, 'extractIdentity'])->middleware('throttle:identity-extract');
         Route::get('/customers/{customer}/profile', [CustomerController::class, 'profile']);
         Route::get('/dashboard/metrics', [DashboardController::class, 'metrics']);

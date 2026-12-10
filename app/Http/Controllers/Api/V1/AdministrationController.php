@@ -58,7 +58,8 @@ class AdministrationController extends Controller
     public function users(Request $request)
     {
         $this->ensureSuperAdmin($request);
-        $users = User::query()->orderBy('name')->paginate(min((int) $request->query('per_page', 25), 100));
+        $perPage = $request->validate(['per_page' => ['nullable', 'integer', 'min:1', 'max:100']])['per_page'] ?? 25;
+        $users = User::query()->orderBy('name')->paginate($perPage);
         $userIds = $users->getCollection()->modelKeys();
         $branches = DB::table('branch_user')->join('branches', 'branches.id', '=', 'branch_user.branch_id')
             ->whereIn('branch_user.user_id', $userIds)->where('branch_user.status', 'active')
