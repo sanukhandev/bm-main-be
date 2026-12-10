@@ -26,6 +26,7 @@ class ZaakiyController extends Controller
         $message = $request->string('message')->toString();
         $history = $request->input('history', []);
         $conversationContext = $request->input('conversation_context');
+        $responseLanguage = $request->input('response_language');
         $user = $request->user();
         $agenticEnabled = (bool) config('services.zaakiy.agentic_enabled', true);
         $resolvedThread = $agenticEnabled
@@ -36,6 +37,7 @@ class ZaakiyController extends Controller
             $message,
             $history,
             $conversationContext,
+            $responseLanguage,
             $user,
             $context,
             $zaakiy,
@@ -56,7 +58,7 @@ class ZaakiyController extends Controller
 
             try {
                 if ($agenticEnabled) {
-                    $agentLoop->run($message, $resolvedThread, $user, $branch, $emit);
+                    $agentLoop->run($message, $resolvedThread, $user, $branch, $emit, $responseLanguage);
 
                     return;
                 }
@@ -75,7 +77,7 @@ class ZaakiyController extends Controller
                 foreach ($presentationEvents as $structured) {
                     $emit($structured['event'], $structured['data']);
                 }
-                $zaakiy->stream($message, $history, $verifiedContext, $emit);
+                $zaakiy->stream($message, $history, $verifiedContext, $emit, $responseLanguage);
                 $emit('done', ['context' => $verifiedContext['conversation_context'] ?? null]);
             } catch (Throwable $exception) {
                 report($exception);

@@ -26,6 +26,8 @@ php artisan migrate
 
 Zaakiy's Gemini-backed features also require a valid `GEMINI_API_KEY`. See `.env.example` for the available model, fallback, rate-limit, session, and database settings. Keep local secrets in `.env`; do not commit them.
 
+Zaakiy voice mode transcribes microphone recordings through the existing Gemini API key, directs answers to the detected input language, then plays Gemini 3.8 Flash TTS output in its default voice. Set `GEMINI_TTS_MODEL` to override the TTS model. Audio generation and transcription use Gemini API quota and may incur charges.
+
 ## Run locally
 
 Run the API on port `8001` so it matches the frontend development proxy:

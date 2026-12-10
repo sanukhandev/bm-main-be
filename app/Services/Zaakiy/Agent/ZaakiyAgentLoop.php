@@ -45,6 +45,7 @@ class ZaakiyAgentLoop
         User $user,
         BranchContext $branch,
         callable $emit,
+        ?string $responseLanguage = null,
     ): array {
         $loopStart = hrtime(true);
         $resolvedThread = $thread instanceof ZaakiyThread
@@ -70,7 +71,7 @@ class ZaakiyAgentLoop
         ])->save();
 
         $contents = $this->buildHistoryContents($resolvedThread);
-        $systemInstruction = $this->systemInstruction($branch);
+        $systemInstruction = $this->systemInstruction($branch, $responseLanguage);
         $declarations = $this->registry->declarationsFor($user, $branch->id());
 
         $maxTurns = max(1, (int) config('services.zaakiy.max_tool_turns', 3));
@@ -328,7 +329,7 @@ class ZaakiyAgentLoop
         return $added;
     }
 
-    private function systemInstruction(BranchContext $branch): string
+    private function systemInstruction(BranchContext $branch, ?string $responseLanguage = null): string
     {
         $branchName = $branch->branch()->name;
         $today = now('Asia/Dubai')->toDateString();
@@ -346,6 +347,7 @@ class ZaakiyAgentLoop
             '7. Answer in concise, clear business language grounded strictly in verified tool results.',
             '8. For product how-to questions, call search_erp_faq before giving steps; explain the English guide in the user\'s language (English, Arabic, or Malayalam), preserve exact English screen and field labels, and never invent required inputs or claim an unconfirmed action was completed.',
             '9. For every final answer, append a newline followed by the exact marker [[VOICE_TEXT]] on its own line, then a concise plain-text spoken version (at most two short sentences, maximum 500 characters) in the user\'s language. Do not include the marker or spoken version in the visible answer before the marker.',
+            ...($responseLanguage ? ['10. This is a voice conversation. The transcribed input language is '.match ($responseLanguage) { 'ml-IN' => 'Malayalam', 'ar-XA' => 'Arabic', default => 'English' }.'. Answer in that same language and keep the spoken version in that language.'] : []),
         ]);
     }
 }

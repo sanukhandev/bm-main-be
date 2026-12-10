@@ -37,6 +37,7 @@ return [
 
     'gemini' => [
         'key' => env('GEMINI_API_KEY'),
+        'tts_model' => env('GEMINI_TTS_MODEL', 'gemini-3.8-flash-tts'),
         'model' => env('GEMINI_MODEL', 'gemini-flash-latest'),
         'fallback_models' => array_values(array_filter(array_map('trim', explode(',', (string) env('GEMINI_FALLBACK_MODELS', 'gemini-flash-lite-latest,gemini-3.1-flash-lite'))))),
         'reasoning_model' => env('GEMINI_REASONING_MODEL'),
