@@ -28,6 +28,9 @@ class AgreementScheduleService
                 $rentNumber++;
             }
             $step = match ($frequency) {
+                'every_two_months' => 2,
+                'three_per_year' => 4,
+                'four_per_year' => 3,
                 'quarterly' => 3,
                 'semi-annually' => 6,
                 'annually' => 12,
