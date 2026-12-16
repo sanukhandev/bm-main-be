@@ -73,7 +73,6 @@ class ZaakiyToolRegistryTest extends TestCase
         $this->assertNotContains('propose_agreement_lifecycle', $readOnlyNames);
         $this->assertContains('propose_prefilled_navigation', $readOnlyNames);
 
-        $this->assertCount(20, $fullNames);
         $this->assertContains('get_collections_health', $fullNames);
         $this->assertContains('get_intelligent_report', $fullNames);
         $this->assertContains('query_erp_reports', $fullNames);

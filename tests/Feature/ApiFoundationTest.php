@@ -559,6 +559,7 @@ class ApiFoundationTest extends TestCase
                 'properties' => [[
                     'property_id' => $property['id'],
                     'source_owner_agreement_id' => $ownerAgreement['id'],
+                    'room_ids' => [$property['rooms'][0]['id']],
                 ]],
                 'start_date' => '2026-01-01',
                 'end_date' => '2026-12-31',
