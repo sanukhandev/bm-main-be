@@ -23,7 +23,7 @@ class UpdatePropertyRequest extends FormRequest
         return [
             'property_code' => ['sometimes', 'required', 'string', 'max:64', Rule::unique('properties', 'property_code')->where(fn ($query) => $query->where('branch_id', $branchId))->ignore($propertyId)],
             'unit_number' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'unit_number_type' => ['sometimes', Rule::in(['makkani', 'title_deed_property', 'unit'])],
+            'unit_number_type' => ['sometimes', Rule::in(['makkani', 'title_deed', 'property', 'unit'])],
             'plot_number' => ['sometimes', 'nullable', 'string', 'max:100'],
             'usage' => ['sometimes', 'nullable', Rule::enum(PropertyUsage::class)],
             'property_type' => ['sometimes', 'required', Rule::enum(PropertyType::class)],
