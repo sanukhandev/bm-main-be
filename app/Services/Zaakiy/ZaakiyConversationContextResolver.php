@@ -60,7 +60,7 @@ final class ZaakiyConversationContextResolver
             }
         }
         if (in_array($current->intent, $vacancyIntents, true) || in_array($previous->intent, $vacancyIntents, true)) {
-            foreach (['apartment', 'building', 'flats', 'villa', 'shop', 'office', 'space', 'labor camp', 'warehouse', 'land', 'garage'] as $type) {
+            foreach (['apartment', 'building', 'flats', 'villa', 'shop', 'store', 'office', 'bedspace', 'labor camp', 'warehouse', 'workshop', 'land', 'garage'] as $type) {
                 if (preg_match('/\b'.preg_quote($type, '/').'s?\b/i', $message) === 1) {
                     $filters['property_type'] = str_replace(' ', '_', $type);
                     break;
@@ -74,7 +74,7 @@ final class ZaakiyConversationContextResolver
             }
         }
         if (in_array($current->intent, $maintenanceIntents, true) || in_array($previous->intent, $maintenanceIntents, true)) {
-            foreach (['apartment', 'building', 'flats', 'villa', 'shop', 'office', 'space', 'labor camp', 'warehouse', 'land', 'garage'] as $type) {
+            foreach (['apartment', 'building', 'flats', 'villa', 'shop', 'store', 'office', 'bedspace', 'labor camp', 'warehouse', 'workshop', 'land', 'garage'] as $type) {
                 if (preg_match('/\b'.preg_quote($type, '/').'s?\b/i', $message) === 1) {
                     $filters['property_type'] = str_replace(' ', '_', $type);
                     break;

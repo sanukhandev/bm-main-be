@@ -141,7 +141,7 @@ class EntityResolver
         }
 
         $name = null;
-        if (preg_match('/\b(?:flats?|building|villa|shop|office|warehouse|land|apartment|space)\s+[a-z0-9-]+\b/i', $message, $match) === 1) {
+        if (preg_match('/\b(?:flats?|building|villa|shops?|stores?|offices?|bedspaces?|workshops?|warehouses?|land|apartments?)\s+[a-z0-9-]+\b/i', $message, $match) === 1) {
             $name = trim($match[0]);
         }
         if ($name === null) {

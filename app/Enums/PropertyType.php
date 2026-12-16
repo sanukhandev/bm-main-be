@@ -9,10 +9,12 @@ enum PropertyType: string
     case Flats = 'flats';
     case Villa = 'villa';
     case Shop = 'shop';
+    case Store = 'store';
     case Office = 'office';
-    case Space = 'space';
+    case Bedspace = 'bedspace';
     case LaborCamp = 'labor_camp';
     case Warehouse = 'warehouse';
+    case Workshop = 'workshop';
     case Land = 'land';
     case Garage = 'garage';
 }

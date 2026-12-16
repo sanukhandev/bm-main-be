@@ -60,7 +60,7 @@ class ZaakiyToolRegistry
         ProposeAgreementLifecycleTool $proposeAgreementLifecycle,
         ProposePrefilledNavigationTool $proposePrefilledNavigation,
     ) {
-        $propertyTypes = ['apartment', 'building', 'flats', 'villa', 'shop', 'office', 'space', 'labor_camp', 'warehouse', 'land', 'garage'];
+        $propertyTypes = ['apartment', 'building', 'flats', 'villa', 'shop', 'store', 'office', 'bedspace', 'labor_camp', 'warehouse', 'workshop', 'land', 'garage'];
 
         foreach ([
             $lookupEntities,
