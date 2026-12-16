@@ -188,7 +188,7 @@ class PropertyController extends Controller
     {
         $type = $data['property_type'] instanceof PropertyType ? $data['property_type']->value : (string) $data['property_type'];
         $typeCode = [
-            'apartment' => 'APT', 'villa' => 'VIL', 'shop' => 'SHP', 'office' => 'OFF',
+            'apartment' => 'APT', 'building' => 'BLD', 'flats' => 'FLT', 'villa' => 'VIL', 'shop' => 'SHP', 'office' => 'OFF',
             'space' => 'SPC', 'labor_camp' => 'LC', 'warehouse' => 'WH', 'land' => 'LND', 'garage' => 'GAR',
         ][$type] ?? strtoupper(substr($type, 0, 3));
         $emirate = strtoupper(trim((string) ($data['state_or_emirate'] ?? '')));

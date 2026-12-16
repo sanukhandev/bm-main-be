@@ -215,7 +215,7 @@ class IntentAnalyzer
             return false;
         }
 
-        return preg_match('/\b(?:P[-_][A-Z0-9-]+|property\s+#?\d+|flat\s+\w+|villa\s+\w+|shop\s+\w+|office\s+\w+|warehouse\s+\w+|apartment\s+\w+|space\s+\w+)\b/i', $query) === 1;
+        return preg_match('/\b(?:P[-_][A-Z0-9-]+|property\s+#?\d+|flats?\s+\w+|building\s+\w+|villa\s+\w+|shop\s+\w+|office\s+\w+|warehouse\s+\w+|apartment\s+\w+|space\s+\w+)\b/i', $query) === 1;
     }
 
     private function isVacancyAnalysis(string $query, ?string $previous): bool
@@ -225,7 +225,7 @@ class IntentAnalyzer
         }
 
         return preg_match('/\b(?:vacant|vacancy|occupancy|occupied\s+vs\s+vacant|available)\b/i', $query) === 1
-            && preg_match('/\b(?:property|properties|apartments?|villas?|shops?|offices?|spaces?|owners?|rate|longest|maintenance|next month|next \d+ days?)\b/i', $query) === 1;
+            && preg_match('/\b(?:property|properties|apartments?|buildings?|flats?|villas?|shops?|offices?|spaces?|owners?|rate|longest|maintenance|next month|next \d+ days?)\b/i', $query) === 1;
     }
 
     private function isTenant360(string $query, ?string $previous): bool

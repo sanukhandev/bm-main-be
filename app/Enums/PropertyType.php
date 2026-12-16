@@ -5,6 +5,8 @@ namespace App\Enums;
 enum PropertyType: string
 {
     case Apartment = 'apartment';
+    case Building = 'building';
+    case Flats = 'flats';
     case Villa = 'villa';
     case Shop = 'shop';
     case Office = 'office';

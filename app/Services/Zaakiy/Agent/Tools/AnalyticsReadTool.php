@@ -82,7 +82,7 @@ final class AnalyticsReadTool implements ZaakiyAgentTool
         $rules = [
             'date_from' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'],
             'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'],
-            'property_type' => ['nullable', 'string', 'in:apartment,villa,shop,office,space,labor_camp,warehouse,land'],
+            'property_type' => ['nullable', 'string', 'in:apartment,building,flats,villa,shop,office,space,labor_camp,warehouse,land,garage'],
             'priority' => ['nullable', 'string', 'in:low,normal,high,urgent'],
             'agreement_type' => ['nullable', 'string', 'in:owner,tenant'],
             'financial_state' => ['nullable', 'string', 'in:overdue,outstanding,no_outstanding'],

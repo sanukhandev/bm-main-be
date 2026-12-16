@@ -13,7 +13,7 @@ final class CapabilityRegistry
     public function all(): array
     {
         $money = ['accounts.view'];
-        $propertyTypes = ['apartment', 'villa', 'shop', 'office', 'space', 'labor_camp', 'warehouse', 'land'];
+        $propertyTypes = ['apartment', 'building', 'flats', 'villa', 'shop', 'office', 'space', 'labor_camp', 'warehouse', 'land', 'garage'];
 
         return [
             new ZaakiyCapability('property_360', 'Property360Skill', 'properties', 'Read-only property detail', ['property_360'], entities: ['property'], resultReferences: ['property', 'owner', 'tenant_agreement', 'work_order'], drilldowns: ['owner_360', 'agreement_360', 'tenant_360'], features: ['supports_navigation' => true, 'supports_followups' => true]),

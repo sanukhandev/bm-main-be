@@ -15,6 +15,8 @@ class PropertyBoundaryTest extends TestCase
     {
         return [
             ['apartment'],
+            ['building'],
+            ['flats'],
             ['villa'],
             ['shop'],
             ['office'],
