@@ -73,6 +73,7 @@ class PropertyBoundaryTest extends TestCase
             'property_type' => 'apartment',
             'name' => 'Profile Property',
             'building_name' => 'Profile Tower',
+            'rooms' => [['room_number' => '1']],
         ])->assertCreated()->json('data');
 
         $this->branchRequest()->getJson('/api/v1/properties/'.$property['id'].'/profile')
@@ -110,6 +111,7 @@ class PropertyBoundaryTest extends TestCase
             'property_type' => 'apartment',
             'name' => 'Flat 101',
             'building_name' => 'Delete Tower',
+            'rooms' => [['room_number' => '1']],
         ])->assertCreated()->json('data');
 
         $this->branchRequest()->deleteJson('/api/v1/properties/'.$property['id'])->assertNoContent();
@@ -126,6 +128,7 @@ class PropertyBoundaryTest extends TestCase
             'property_type' => $propertyType,
             'name' => 'Supported '.$propertyType,
             'building_name' => 'Type Tower',
+            'rooms' => [['room_number' => '1']],
         ])->assertCreated()->json('data');
 
         $this->assertSame($propertyType, $property['property_type']);
@@ -141,6 +144,7 @@ class PropertyBoundaryTest extends TestCase
             'property_type' => 'apartment',
             'name' => 'Update target',
             'building_name' => 'Update Tower',
+            'rooms' => [['room_number' => '1']],
         ])->json('data');
 
         $this->branchRequest()->patchJson('/api/v1/properties/'.$property['id'], [
@@ -164,6 +168,7 @@ class PropertyBoundaryTest extends TestCase
             'property_type' => 'apartment',
             'name' => 'Valid property',
             'building_name' => 'Valid Tower',
+            'rooms' => [['room_number' => '1']],
         ])->json('data');
 
         $this->branchRequest()->patchJson('/api/v1/properties/'.$property['id'], [
@@ -186,6 +191,7 @@ class PropertyBoundaryTest extends TestCase
             'unit_number' => '101',
             'property_type' => 'apartment',
             'name' => 'Flat 101',
+            'rooms' => [['room_number' => '1']],
         ])->assertCreated()->json('data');
 
         $this->assertSame('E2E-A-DXB-AL-MADEENA-TOWER-101-APT', $property['property_code']);

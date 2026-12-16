@@ -42,6 +42,7 @@ class SecurityHardeningTest extends TestCase
             'property_type' => 'apartment',
             'name' => 'Scoped Property',
             'building_name' => 'Scoped Tower',
+            'rooms' => [['room_number' => '1']],
         ])->assertCreated()->json('data');
 
         $this->assertSame($this->branchA, $property['branch_id']);

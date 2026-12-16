@@ -37,7 +37,7 @@ class StorePropertyRequest extends FormRequest
             'country_code' => ['nullable', 'string', 'size:2'],
             'area' => ['nullable', 'numeric', 'min:0'],
             'utilities_paid_by' => ['nullable', Rule::in(['owner', 'tenant'])],
-            'rooms' => ['sometimes', 'array', 'max:500'],
+            'rooms' => ['required', 'array', 'min:1', 'max:500'],
             'rooms.*.room_number' => ['required', 'string', 'max:100', 'distinct:ignore_case'],
             'rooms.*.details' => ['nullable', 'string', 'max:2000'],
             'rooms.*.utilities' => ['nullable', 'string', 'max:2000'],
@@ -49,5 +49,10 @@ class StorePropertyRequest extends FormRequest
     protected function passedValidation(): void
     {
         $this->merge(['country_code' => $this->country_code ? strtoupper($this->country_code) : null]);
+    }
+
+    public function attributes(): array
+    {
+        return ['rooms' => 'units', 'rooms.*.room_number' => 'unit number'];
     }
 }

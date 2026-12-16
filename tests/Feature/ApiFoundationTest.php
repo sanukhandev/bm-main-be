@@ -522,6 +522,7 @@ class ApiFoundationTest extends TestCase
                 'plot_number' => 'PLOT-101',
                 'usage' => 'residential',
                 'landmark' => 'Near Central Park',
+                'rooms' => [['room_number' => '1']],
             ])
             ->assertCreated()
             ->assertJsonPath('data.plot_number', 'PLOT-101')
@@ -626,6 +627,7 @@ class ApiFoundationTest extends TestCase
                     'name' => 'Usage Property '.($index + 1),
                     'building_name' => 'Usage Tower',
                     'usage' => $usage,
+                    'rooms' => [['room_number' => '1']],
                 ])
                 ->assertCreated()
                 ->assertJsonPath('data.usage', $usage);
