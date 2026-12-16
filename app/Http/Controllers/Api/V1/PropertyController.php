@@ -297,7 +297,7 @@ class PropertyController extends Controller
 
     private function auditFields(): array
     {
-        return ['owner_customer_id', 'property_code', 'unit_number', 'plot_number', 'usage', 'property_type', 'name', 'building_name', 'landmark', 'state_or_emirate', 'area', 'utilities_paid_by', 'status'];
+        return ['owner_customer_id', 'property_code', 'unit_number', 'unit_number_type', 'plot_number', 'usage', 'property_type', 'name', 'building_name', 'landmark', 'state_or_emirate', 'area', 'utilities_paid_by', 'status'];
     }
 
     private function roomAuditState(Property $property): array

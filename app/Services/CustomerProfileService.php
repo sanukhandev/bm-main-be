@@ -34,6 +34,7 @@ class CustomerProfileService
                 'name' => $property->name,
                 'building_name' => $property->building_name,
                 'unit_number' => $property->unit_number,
+                'unit_number_type' => $property->unit_number_type,
                 'property_type' => $property->property_type instanceof \BackedEnum ? $property->property_type->value : $property->property_type,
                 'status' => $property->status,
             ])->values()->all(),
@@ -61,6 +62,7 @@ class CustomerProfileService
                 'property_code' => $property->property_code,
                 'name' => $property->name,
                 'unit_number' => $property->unit_number,
+                'unit_number_type' => $property->unit_number_type,
             ])->values()->all(),
         ])->values()->all();
     }

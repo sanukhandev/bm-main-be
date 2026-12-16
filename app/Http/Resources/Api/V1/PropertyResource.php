@@ -16,6 +16,7 @@ class PropertyResource extends JsonResource
             'owner' => new CustomerResource($this->whenLoaded('owner')),
             'property_code' => $this->property_code,
             'unit_number' => $this->unit_number,
+            'unit_number_type' => $this->unit_number_type,
             'plot_number' => $this->plot_number,
             'usage' => $this->usage,
             'property_type' => $this->property_type,

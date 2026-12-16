@@ -20,6 +20,7 @@ class Property extends Model
         'owner_customer_id',
         'property_code',
         'unit_number',
+        'unit_number_type',
         'plot_number',
         'usage',
         'property_type',
