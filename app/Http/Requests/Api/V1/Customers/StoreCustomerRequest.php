@@ -41,6 +41,7 @@ class StoreCustomerRequest extends FormRequest
             'representative.name' => ['required_with:representative', 'string', 'max:255'],
             'representative.relationship' => ['nullable', 'string', 'max:50'],
             'representative.phone' => ['nullable', 'string', 'max:50'],
+            'representative.email' => ['nullable', 'email', 'max:255'],
             'representative.identity_no' => ['required_with:representative', 'regex:/^784-\d{4}-\d{7}-\d$/'],
             'email' => ['nullable', 'email', 'max:255'],
             'tax_registration_no' => ['nullable', 'string', 'max:100'],
