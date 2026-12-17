@@ -44,7 +44,7 @@ class AgreementScheduleService
                 'due_date' => $line['due_date'] ?? ($date->gt($periodEnd) ? $periodEnd->toDateString() : $date->toDateString()),
                 'amount' => Money::formatCents($amount),
                 'paid_amount' => 0,
-                'payment_mode' => $paymentMode,
+                'payment_mode' => $line['payment_mode'] ?? $paymentMode,
                 'category' => $line['category'],
                 'particulars' => $line['particulars'],
                 'status' => 'pending',

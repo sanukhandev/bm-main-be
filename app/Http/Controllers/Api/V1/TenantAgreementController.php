@@ -176,7 +176,7 @@ class TenantAgreementController extends Controller
                 $tenantAgreement,
                 $before,
                 $tenantAgreement->only(['agreement_no', 'file_no', 'tenant_customer_id', 'start_date', 'end_date', 'status', 'total_amount', 'utilities_paid_by']),
-                $installments === null ? [] : ['installments' => collect($installments)->map(fn (array $line) => collect($line)->only(['installment_no', 'due_date', 'amount', 'category', 'particulars'])->all())->all()],
+                $installments === null ? [] : ['installments' => collect($installments)->map(fn (array $line) => collect($line)->only(['installment_no', 'due_date', 'amount', 'category', 'particulars', 'payment_mode'])->all())->all()],
             );
         });
 

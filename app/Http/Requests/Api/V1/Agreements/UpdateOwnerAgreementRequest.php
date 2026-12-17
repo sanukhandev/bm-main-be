@@ -41,6 +41,7 @@ class UpdateOwnerAgreementRequest extends FormRequest
             'installments.*.amount' => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
             'installments.*.category' => ['required', 'in:rent,security,commission,office_charges'],
             'installments.*.particulars' => ['required', 'string', 'max:255'],
+            'installments.*.payment_mode' => ['sometimes', 'in:cash,cheque,bank_transfer'],
             'terms_text' => ['sometimes', 'nullable', 'string'],
             'notes' => ['sometimes', 'nullable', 'string'],
         ];
