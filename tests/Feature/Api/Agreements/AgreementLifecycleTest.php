@@ -57,6 +57,52 @@ class AgreementLifecycleTest extends TestCase
         $this->assertDatabaseCount('owner_agreement_status_history', 3);
     }
 
+    public function test_owner_and_tenant_installment_payment_modes_are_saved_and_updated_per_line(): void
+    {
+        $ownerLines = $this->agreementInstallments(12, '12000.00', '2020-01-01');
+        $ownerLines[0]['payment_mode'] = 'cheque';
+        $owner = $this->branchRequest()->postJson('/api/v1/owner-agreements', [
+            'owner_customer_id' => $this->customerA,
+            'property_ids' => [$this->propertyId],
+            'start_date' => '2020-01-01',
+            'end_date' => '2099-12-31',
+            'total_amount' => '12000.00',
+            'currency_code' => 'AED',
+            'payment_count' => 12,
+            'payment_mode' => 'cash',
+            'installments' => $ownerLines,
+        ])->assertCreated()->assertJsonPath('data.installments.0.payment_mode', 'cheque')->json('data');
+
+        $ownerLines[0]['payment_mode'] = 'bank_transfer';
+        $this->branchRequest()->patchJson('/api/v1/owner-agreements/'.$owner['id'], ['installments' => $ownerLines])->assertOk();
+        $this->assertDatabaseHas('owner_agreement_installments', [
+            'owner_agreement_id' => $owner['id'], 'installment_no' => 1, 'payment_mode' => 'bank_transfer',
+        ]);
+
+        $tenantLines = $this->agreementInstallments(12, '24000.00', '2020-01-01');
+        $tenantLines[0]['payment_mode'] = 'cheque';
+        $tenant = $this->branchRequest()->postJson('/api/v1/tenant-agreements', [
+            'tenant_customer_id' => $this->tenantId,
+            'properties' => [[
+                'property_id' => $this->propertyId,
+                'source_owner_agreement_id' => $owner['id'],
+            ]],
+            'start_date' => '2020-01-01',
+            'end_date' => '2099-12-31',
+            'total_amount' => '24000.00',
+            'currency_code' => 'AED',
+            'payment_count' => 12,
+            'payment_mode' => 'cash',
+            'installments' => $tenantLines,
+        ])->assertCreated()->assertJsonPath('data.installments.0.payment_mode', 'cheque')->json('data');
+
+        $tenantLines[0]['payment_mode'] = 'bank_transfer';
+        $this->branchRequest()->patchJson('/api/v1/tenant-agreements/'.$tenant['id'], ['installments' => $tenantLines])->assertOk();
+        $this->assertDatabaseHas('tenant_agreement_installments', [
+            'tenant_agreement_id' => $tenant['id'], 'installment_no' => 1, 'payment_mode' => 'bank_transfer',
+        ]);
+    }
+
     public function test_owner_agreement_can_commence_on_its_branch_start_date(): void
     {
         $owner = $this->branchRequest()->postJson('/api/v1/owner-agreements', [

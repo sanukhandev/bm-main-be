@@ -23,6 +23,51 @@ class ZaakiyThreadsAndFeedbackTest extends TestCase
         $this->actingAs($this->apiUser, 'web');
     }
 
+    public function test_thread_history_returns_bounded_pages_in_chronological_order(): void
+    {
+        $thread = (new ZaakiyThread(['title' => 'Long history']))->forceFill([
+            'uuid' => (string) Str::uuid(),
+            'branch_id' => $this->branchA,
+            'user_id' => $this->apiUser->id,
+            'last_message_at' => now(),
+        ]);
+        $thread->save();
+
+        $now = now();
+        $messages = [];
+        for ($number = 1; $number <= 205; $number++) {
+            $messages[] = [
+                'branch_id' => $this->branchA,
+                'thread_id' => $thread->id,
+                'role' => 'user',
+                'content' => 'Message '.$number,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+        DB::table('zaakiy_messages')->insert($messages);
+
+        $latest = $this->branchRequest()->getJson('/api/v1/ai/zaakiy/threads/'.$thread->uuid)
+            ->assertOk()
+            ->assertJsonCount(100, 'data.messages')
+            ->assertJsonPath('data.has_older', true);
+        $latestMessages = $latest->json('data.messages');
+        $this->assertSame('Message 106', $latestMessages[0]['text']);
+        $this->assertSame('Message 205', $latestMessages[99]['text']);
+
+        $middle = $this->branchRequest()->getJson('/api/v1/ai/zaakiy/threads/'.$thread->uuid.'?before='.$latestMessages[0]['id'])
+            ->assertOk()
+            ->assertJsonCount(100, 'data.messages')
+            ->assertJsonPath('data.has_older', true);
+        $this->assertSame('Message 6', $middle->json('data.messages.0.text'));
+
+        $oldest = $this->branchRequest()->getJson('/api/v1/ai/zaakiy/threads/'.$thread->uuid.'?before='.$middle->json('data.messages.0.id'))
+            ->assertOk()
+            ->assertJsonCount(5, 'data.messages')
+            ->assertJsonPath('data.has_older', false);
+        $this->assertSame('Message 5', $oldest->json('data.messages.4.text'));
+    }
+
     public function test_threads_and_feedback_are_strictly_scoped_to_authenticated_user_and_active_branch(): void
     {
         $otherUser = User::query()->create([

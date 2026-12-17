@@ -33,58 +33,78 @@ class ZaakiyMetricsController extends Controller
             ->where('created_at', '>=', $since)
             ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId));
 
-        $messages = $messagesQuery->get(['branch_id', 'prompt_tokens', 'candidates_tokens', 'latency_ms', 'feedback']);
-        $latencies = $messages->pluck('latency_ms')->filter(fn ($v) => $v !== null)->map(fn ($v) => (int) $v)->sort()->values()->all();
+        $messageTotals = (clone $messagesQuery)->selectRaw(
+            'COUNT(*) as total_model_turns, COALESCE(SUM(prompt_tokens), 0) as prompt_tokens, COALESCE(SUM(candidates_tokens), 0) as candidates_tokens, AVG(latency_ms) as avg_latency_ms, COALESCE(SUM(CASE WHEN feedback = ? THEN 1 ELSE 0 END), 0) as helpful, COALESCE(SUM(CASE WHEN feedback = ? THEN 1 ELSE 0 END), 0) as unhelpful',
+            ['helpful', 'unhelpful'],
+        )->first();
+        $latencyQuery = (clone $messagesQuery)->whereNotNull('latency_ms');
+        $latencyCount = (clone $latencyQuery)->count();
+        $p95Latency = $latencyCount > 0
+            ? (int) (clone $latencyQuery)->orderBy('latency_ms')->offset((int) ceil(0.95 * $latencyCount) - 1)->value('latency_ms')
+            : 0;
 
         $toolRuns = ZaakiyToolRun::query()
             ->where('created_at', '>=', $since)
-            ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId))
-            ->get(['branch_id', 'tool_name', 'status', 'latency_ms']);
+            ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId));
+        $toolTotals = (clone $toolRuns)->selectRaw(
+            'COUNT(*) as total, COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) as errors',
+            ['error'],
+        )->first();
+        $byTool = (clone $toolRuns)
+            ->selectRaw('tool_name, COUNT(*) as calls, COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) as errors, COALESCE(AVG(latency_ms), 0) as avg_latency_ms', ['error'])
+            ->groupBy('tool_name')
+            ->orderByDesc('calls')
+            ->get()
+            ->map(fn ($tool): array => [
+                'tool_name' => $tool->tool_name,
+                'calls' => (int) $tool->calls,
+                'errors' => (int) $tool->errors,
+                'avg_latency_ms' => (int) round((float) $tool->avg_latency_ms),
+            ])
+            ->values()
+            ->all();
+        $toolRunsByBranch = (clone $toolRuns)
+            ->selectRaw('branch_id, COUNT(*) as total')
+            ->groupBy('branch_id')
+            ->pluck('total', 'branch_id');
 
         $proposals = ZaakiyActionProposal::query()
             ->where('created_at', '>=', $since)
-            ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId))
-            ->get(['branch_id', 'status']);
-
-        $totalToolRuns = $toolRuns->count();
-        $toolErrors = $toolRuns->where('status', 'error')->count();
-        $byTool = $toolRuns
-            ->groupBy('tool_name')
-            ->map(function ($group, string $toolName): array {
-                $calls = $group->count();
-
-                return [
-                    'tool_name' => $toolName,
-                    'calls' => $calls,
-                    'errors' => $group->where('status', 'error')->count(),
-                    'avg_latency_ms' => $calls > 0 ? (int) round((float) $group->avg('latency_ms')) : 0,
-                ];
-            })
-            ->sortByDesc('calls')
-            ->values()
-            ->all();
-
-        $executed = $proposals->where('status', 'executed')->count();
-        $rejected = $proposals->where('status', 'rejected')->count();
+            ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId));
+        $proposalTotals = (clone $proposals)->selectRaw(
+            'COUNT(*) as total, COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) as pending, COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) as executed, COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) as rejected, COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) as expired, COALESCE(SUM(CASE WHEN status = ? THEN 1 ELSE 0 END), 0) as failed',
+            ['pending', 'executed', 'rejected', 'expired', 'failed'],
+        )->first();
+        $executed = (int) $proposalTotals->executed;
+        $rejected = (int) $proposalTotals->rejected;
         $decided = $executed + $rejected;
+        $proposalsByBranch = (clone $proposals)
+            ->selectRaw('branch_id, status, COUNT(*) as total')
+            ->groupBy('branch_id', 'status')
+            ->get()
+            ->groupBy('branch_id');
+        $messagesByBranch = (clone $messagesQuery)
+            ->selectRaw('branch_id, COUNT(*) as total')
+            ->groupBy('branch_id')
+            ->pluck('total', 'branch_id');
 
         $branches = Branch::query()
             ->when($branchId !== null, fn ($q) => $q->where('id', $branchId))
             ->orderBy('name')
             ->get(['id', 'code', 'name']);
 
-        $byBranch = $branches->map(function (Branch $branch) use ($messages, $toolRuns, $proposals): array {
-            $bProposals = $proposals->where('branch_id', $branch->id);
+        $byBranch = $branches->map(function (Branch $branch) use ($messagesByBranch, $toolRunsByBranch, $proposalsByBranch): array {
+            $bProposals = $proposalsByBranch->get($branch->id, collect())->keyBy('status');
 
             return [
                 'branch_id' => $branch->id,
                 'branch_code' => $branch->code,
                 'branch_name' => $branch->name,
-                'turns' => $messages->where('branch_id', $branch->id)->count(),
-                'tool_calls' => $toolRuns->where('branch_id', $branch->id)->count(),
-                'proposals_total' => $bProposals->count(),
-                'proposals_executed' => $bProposals->where('status', 'executed')->count(),
-                'proposals_rejected' => $bProposals->where('status', 'rejected')->count(),
+                'turns' => (int) ($messagesByBranch[$branch->id] ?? 0),
+                'tool_calls' => (int) ($toolRunsByBranch[$branch->id] ?? 0),
+                'proposals_total' => (int) $bProposals->sum('total'),
+                'proposals_executed' => (int) ($bProposals->get('executed')->total ?? 0),
+                'proposals_rejected' => (int) ($bProposals->get('rejected')->total ?? 0),
             ];
         })->values()->all();
 
@@ -94,46 +114,33 @@ class ZaakiyMetricsController extends Controller
                 'since' => $since->toIso8601String(),
                 'branch_id' => $branchId,
                 'turns' => [
-                    'total_model_turns' => $messages->count(),
-                    'prompt_tokens' => (int) $messages->sum('prompt_tokens'),
-                    'candidates_tokens' => (int) $messages->sum('candidates_tokens'),
-                    'avg_latency_ms' => $latencies !== [] ? (int) round(array_sum($latencies) / count($latencies)) : 0,
-                    'p95_latency_ms' => $this->percentile($latencies, 95),
+                    'total_model_turns' => (int) $messageTotals->total_model_turns,
+                    'prompt_tokens' => (int) $messageTotals->prompt_tokens,
+                    'candidates_tokens' => (int) $messageTotals->candidates_tokens,
+                    'avg_latency_ms' => (int) round((float) ($messageTotals->avg_latency_ms ?? 0)),
+                    'p95_latency_ms' => $p95Latency,
                 ],
                 'feedback' => [
-                    'helpful' => $messages->where('feedback', 'helpful')->count(),
-                    'unhelpful' => $messages->where('feedback', 'unhelpful')->count(),
+                    'helpful' => (int) $messageTotals->helpful,
+                    'unhelpful' => (int) $messageTotals->unhelpful,
                 ],
                 'tool_runs' => [
-                    'total' => $totalToolRuns,
-                    'errors' => $toolErrors,
-                    'error_rate_pct' => $totalToolRuns > 0 ? round(($toolErrors / $totalToolRuns) * 100, 2) : 0.0,
+                    'total' => (int) $toolTotals->total,
+                    'errors' => (int) $toolTotals->errors,
+                    'error_rate_pct' => (int) $toolTotals->total > 0 ? round(((int) $toolTotals->errors / (int) $toolTotals->total) * 100, 2) : 0.0,
                     'by_tool' => $byTool,
                 ],
                 'proposals' => [
-                    'total' => $proposals->count(),
-                    'pending' => $proposals->where('status', 'pending')->count(),
+                    'total' => (int) $proposalTotals->total,
+                    'pending' => (int) $proposalTotals->pending,
                     'executed' => $executed,
                     'rejected' => $rejected,
-                    'expired' => $proposals->where('status', 'expired')->count(),
-                    'failed' => $proposals->where('status', 'failed')->count(),
+                    'expired' => (int) $proposalTotals->expired,
+                    'failed' => (int) $proposalTotals->failed,
                     'confirmation_rate_pct' => $decided > 0 ? round(($executed / $decided) * 100, 2) : 0.0,
                 ],
                 'by_branch' => $byBranch,
             ],
         ]);
-    }
-
-    /** @param array<int, int> $sorted */
-    private function percentile(array $sorted, int $p): int
-    {
-        $count = count($sorted);
-        if ($count === 0) {
-            return 0;
-        }
-        $index = (int) ceil(($p / 100) * $count) - 1;
-        $clamped = max(0, min($count - 1, $index));
-
-        return $sorted[$clamped];
     }
 }

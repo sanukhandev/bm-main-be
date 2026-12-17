@@ -38,7 +38,15 @@ class ZaakiyThreadController extends Controller
     {
         abort_unless((int) $thread->branch_id === $context->id() && (int) $thread->user_id === (int) $request->user()->id, 404);
 
-        $messages = $thread->messages()->get()->map(fn (ZaakiyMessage $message): array => [
+        $before = $request->validate(['before' => ['sometimes', 'integer', 'min:1']])['before'] ?? null;
+        $page = $thread->messages()
+            ->when($before !== null, fn ($query) => $query->where('id', '<', $before))
+            ->reorder()
+            ->orderByDesc('id')
+            ->limit(101)
+            ->get();
+        $hasOlderMessages = $page->count() > 100;
+        $messages = $page->take(100)->reverse()->values()->map(fn (ZaakiyMessage $message): array => [
             'id' => $message->id,
             'role' => $message->role,
             'text' => $message->content,
@@ -57,6 +65,7 @@ class ZaakiyThreadController extends Controller
                 'title' => $thread->title,
                 'last_message_at' => $thread->last_message_at?->toIso8601String(),
                 'messages' => $messages,
+                'has_older' => $hasOlderMessages,
             ],
         ]);
     }
