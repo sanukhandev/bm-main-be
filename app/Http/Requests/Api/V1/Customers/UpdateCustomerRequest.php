@@ -30,6 +30,7 @@ class UpdateCustomerRequest extends FormRequest
 
     public function rules(): array
     {
+        $representativeType = $this->input('representative.type', 'individual');
         $customer = $this->route('customer');
         $customerId = $customer instanceof Customer ? $customer->getKey() : $customer;
 
@@ -49,10 +50,18 @@ class UpdateCustomerRequest extends FormRequest
             'phone_numbers.*.number' => ['required_with:phone_numbers', 'string', 'max:50'],
             'representative' => ['sometimes', 'nullable', 'array'],
             'representative.name' => ['required_with:representative', 'string', 'max:255'],
-            'representative.relationship' => ['nullable', 'string', 'max:50'],
+            'representative.type' => ['sometimes', Rule::in(['individual', 'organization'])],
+            'representative.relationship' => $representativeType === 'organization'
+                ? ['required_with:representative.type', Rule::in(['Property Management Firm'])]
+                : ['nullable', 'string', 'max:50'],
             'representative.phone' => ['nullable', 'string', 'max:50'],
             'representative.email' => ['nullable', 'email', 'max:255'],
-            'representative.identity_no' => ['required_with:representative', 'regex:/^784-\d{4}-\d{7}-\d$/'],
+            'representative.identity_no' => array_merge(
+                ['required_with:representative'],
+                $representativeType === 'organization'
+                    ? ['regex:/^[A-Z0-9][A-Z0-9\/-]{4,49}$/i']
+                    : ['regex:/^784-\d{4}-\d{7}-\d$/'],
+            ),
             'email' => ['nullable', 'email', 'max:255'],
             'tax_registration_no' => ['nullable', 'string', 'max:100'],
             'identity_no' => array_merge(['nullable', 'string', 'max:100'], ($this->input('customer_type', $customer instanceof Customer ? $customer->customer_type : null) === 'organization')
