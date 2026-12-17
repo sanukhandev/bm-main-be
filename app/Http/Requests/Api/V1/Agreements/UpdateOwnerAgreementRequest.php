@@ -34,6 +34,7 @@ class UpdateOwnerAgreementRequest extends FormRequest
             'payment_count' => ['sometimes', 'required', 'integer', 'min:1'],
             'payment_frequency' => ['sometimes', 'nullable', 'string', 'max:30'],
             'payment_mode' => ['sometimes', 'required', 'in:cash,cheque,bank_transfer'],
+            'utilities_paid_by' => ['sometimes', 'nullable', Rule::in(['owner', 'tenant'])],
             'installments' => ['array'],
             'installments.*.installment_no' => ['required', 'integer', 'distinct', 'min:1'],
             'installments.*.due_date' => ['required', 'date_format:Y-m-d'],

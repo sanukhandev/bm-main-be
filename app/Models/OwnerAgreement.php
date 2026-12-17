@@ -26,6 +26,7 @@ class OwnerAgreement extends Model
         'payment_count',
         'payment_frequency',
         'payment_mode',
+        'utilities_paid_by',
         'terms_text',
         'notes',
     ];

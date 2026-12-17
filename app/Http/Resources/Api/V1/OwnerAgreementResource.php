@@ -57,6 +57,7 @@ class OwnerAgreementResource extends JsonResource
             'payment_count' => $this->payment_count,
             'payment_frequency' => $this->payment_frequency,
             'payment_mode' => $this->payment_mode,
+            'utilities_paid_by' => $this->utilities_paid_by,
             'terms_text' => $this->terms_text,
             'notes' => $this->notes,
             'status' => $this->status,

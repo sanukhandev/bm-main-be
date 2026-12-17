@@ -33,6 +33,7 @@ class StoreOwnerAgreementRequest extends FormRequest
             'payment_count' => ['required', 'integer', 'min:1'],
             'payment_frequency' => ['nullable', 'string', 'max:30'],
             'payment_mode' => ['required', 'in:cash,cheque,bank_transfer'],
+            'utilities_paid_by' => ['nullable', Rule::in(['owner', 'tenant'])],
             'installments' => ['required', 'array'],
             'installments.*.installment_no' => ['required', 'integer', 'distinct', 'min:1'],
             'installments.*.due_date' => ['required', 'date_format:Y-m-d'],

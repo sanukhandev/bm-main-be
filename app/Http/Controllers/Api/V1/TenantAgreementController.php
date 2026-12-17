@@ -86,6 +86,7 @@ class TenantAgreementController extends Controller
                 'end_date' => $agreement->end_date?->toDateString(),
                 'status' => $agreement->status,
                 'total_amount' => $agreement->total_amount,
+                'utilities_paid_by' => $agreement->utilities_paid_by,
             ], ['installments' => collect($installments)->map(fn (array $line) => collect($line)->only(['installment_no', 'due_date', 'amount', 'category', 'particulars'])->all())->all()]);
 
             if ($coverageOverride) {
@@ -126,7 +127,7 @@ class TenantAgreementController extends Controller
         if (isset($data['tenant_customer_id'])) {
             $this->ensureTenantRole($branchContext->id(), $data['tenant_customer_id']);
         }
-        $before = $tenantAgreement->only(['agreement_no', 'file_no', 'tenant_customer_id', 'start_date', 'end_date', 'status', 'total_amount']);
+        $before = $tenantAgreement->only(['agreement_no', 'file_no', 'tenant_customer_id', 'start_date', 'end_date', 'status', 'total_amount', 'utilities_paid_by']);
         DB::transaction(function () use ($data, $tenantAgreement, $branchContext, $availability, $before, $schedules) {
             $properties = $data['properties'] ?? null;
             $installments = $data['installments'] ?? null;
@@ -174,7 +175,7 @@ class TenantAgreementController extends Controller
                 'tenant_agreement.updated',
                 $tenantAgreement,
                 $before,
-                $tenantAgreement->only(['agreement_no', 'file_no', 'tenant_customer_id', 'start_date', 'end_date', 'status', 'total_amount']),
+                $tenantAgreement->only(['agreement_no', 'file_no', 'tenant_customer_id', 'start_date', 'end_date', 'status', 'total_amount', 'utilities_paid_by']),
                 $installments === null ? [] : ['installments' => collect($installments)->map(fn (array $line) => collect($line)->only(['installment_no', 'due_date', 'amount', 'category', 'particulars'])->all())->all()],
             );
         });

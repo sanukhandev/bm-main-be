@@ -60,6 +60,7 @@ class OwnerAgreementController extends Controller
                 'end_date' => $agreement->end_date?->toDateString(),
                 'status' => $agreement->status,
                 'total_amount' => $agreement->total_amount,
+                'utilities_paid_by' => $agreement->utilities_paid_by,
             ], ['installments' => collect($installments)->map(fn (array $line) => collect($line)->only(['installment_no', 'due_date', 'amount', 'category', 'particulars'])->all())->all()]);
 
             return $agreement;
@@ -87,7 +88,7 @@ class OwnerAgreementController extends Controller
             $this->ensurePropertiesBelongToOwner($branchContext->id(), $propertyIds, $data['owner_customer_id'] ?? $ownerAgreement->owner_customer_id);
         }
 
-        $before = $ownerAgreement->only(['agreement_no', 'file_no', 'owner_customer_id', 'start_date', 'end_date', 'status', 'total_amount']);
+        $before = $ownerAgreement->only(['agreement_no', 'file_no', 'owner_customer_id', 'start_date', 'end_date', 'status', 'total_amount', 'utilities_paid_by']);
         DB::transaction(function () use ($data, $ownerAgreement, $branchContext, $before, $schedules) {
             $propertyIds = $data['property_ids'] ?? null;
             $installments = $data['installments'] ?? null;
@@ -109,7 +110,7 @@ class OwnerAgreementController extends Controller
                 'owner_agreement.updated',
                 $ownerAgreement,
                 $before,
-                $ownerAgreement->only(['agreement_no', 'file_no', 'owner_customer_id', 'start_date', 'end_date', 'status', 'total_amount']),
+                $ownerAgreement->only(['agreement_no', 'file_no', 'owner_customer_id', 'start_date', 'end_date', 'status', 'total_amount', 'utilities_paid_by']),
                 $installments === null ? [] : ['installments' => collect($installments)->map(fn (array $line) => collect($line)->only(['installment_no', 'due_date', 'amount', 'category', 'particulars'])->all())->all()],
             );
         });
