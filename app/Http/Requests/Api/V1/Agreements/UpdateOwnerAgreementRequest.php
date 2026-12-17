@@ -39,7 +39,7 @@ class UpdateOwnerAgreementRequest extends FormRequest
             'installments.*.installment_no' => ['required', 'integer', 'distinct', 'min:1'],
             'installments.*.due_date' => ['required', 'date_format:Y-m-d'],
             'installments.*.amount' => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
-            'installments.*.category' => ['required', 'in:rent,security,commission'],
+            'installments.*.category' => ['required', 'in:rent,security,commission,office_charges'],
             'installments.*.particulars' => ['required', 'string', 'max:255'],
             'terms_text' => ['sometimes', 'nullable', 'string'],
             'notes' => ['sometimes', 'nullable', 'string'],

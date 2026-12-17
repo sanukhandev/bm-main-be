@@ -88,7 +88,7 @@ final class Agreement360Skill implements ZaakiyReadSkill
         $installments = DB::table($table)->where('branch_id', $branchId)->where($foreign, $agreement->id);
         $total = (float) (clone $installments)->sum('amount');
         $paid = (float) (clone $installments)->sum('paid_amount');
-        $categoryTotals = (clone $installments)->selectRaw("COALESCE(SUM(CASE WHEN category = 'rent' THEN amount ELSE 0 END), 0) as rent_total, COALESCE(SUM(CASE WHEN category = 'security' THEN amount ELSE 0 END), 0) as security_total, COALESCE(SUM(CASE WHEN category = 'commission' THEN amount ELSE 0 END), 0) as commission_total")->first();
+        $categoryTotals = (clone $installments)->selectRaw("COALESCE(SUM(CASE WHEN category = 'rent' THEN amount ELSE 0 END), 0) as rent_total, COALESCE(SUM(CASE WHEN category = 'security' THEN amount ELSE 0 END), 0) as security_total, COALESCE(SUM(CASE WHEN category = 'commission' THEN amount ELSE 0 END), 0) as commission_total, COALESCE(SUM(CASE WHEN category = 'office_charges' THEN amount ELSE 0 END), 0) as office_charges_total")->first();
         $unpaid = (clone $installments)->whereColumn('paid_amount', '<', 'amount');
         $overdue = (clone $unpaid)->whereDate('due_date', '<', now()->toDateString());
         $next = (clone $unpaid)->orderBy('due_date')->first(['id', 'installment_no', 'due_date', 'amount', 'paid_amount', 'payment_mode']);
@@ -114,6 +114,7 @@ final class Agreement360Skill implements ZaakiyReadSkill
             'rent_scheduled_total' => number_format((float) ($categoryTotals->rent_total ?? $total), 2, '.', ''),
             'security_scheduled_total' => number_format((float) ($categoryTotals->security_total ?? 0), 2, '.', ''),
             'commission_scheduled_total' => number_format((float) ($categoryTotals->commission_total ?? 0), 2, '.', ''),
+            'office_charges_scheduled_total' => number_format((float) ($categoryTotals->office_charges_total ?? 0), 2, '.', ''),
             'scheduled_total' => number_format($total, 2, '.', ''),
             'paid_total' => number_format($paid, 2, '.', ''),
             'remaining_total' => number_format(max(0, $total - $paid), 2, '.', ''),
