@@ -260,7 +260,11 @@ class PropertyController extends Controller
                 foreach ($rooms as $room) {
                     $existing = $existingByNumber->get(mb_strtolower(trim($room['room_number'])));
                     if ($existing) {
-                        $existing->update(['details' => $room['details'] ?? null, 'utilities' => $room['utilities'] ?? null]);
+                        $existing->update([
+                            'unit_type' => $room['unit_type'] ?? $existing->unit_type,
+                            'details' => $room['details'] ?? null,
+                            'utilities' => $room['utilities'] ?? null,
+                        ]);
                     } else {
                         $property->rooms()->create($room + ['branch_id' => $property->branch_id]);
                     }
@@ -302,6 +306,6 @@ class PropertyController extends Controller
 
     private function roomAuditState(Property $property): array
     {
-        return $property->rooms()->orderBy('room_number')->get(['room_number', 'details', 'utilities'])->toArray();
+        return $property->rooms()->orderBy('room_number')->get(['room_number', 'unit_type', 'details', 'utilities'])->toArray();
     }
 }

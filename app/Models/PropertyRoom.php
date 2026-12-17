@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PropertyRoom extends Model
 {
-    protected $fillable = ['branch_id', 'room_number', 'details', 'utilities'];
+    protected $fillable = ['branch_id', 'room_number', 'unit_type', 'details', 'utilities'];
 
     public function property(): BelongsTo
     {

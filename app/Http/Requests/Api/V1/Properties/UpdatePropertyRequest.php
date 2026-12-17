@@ -39,6 +39,7 @@ class UpdatePropertyRequest extends FormRequest
             'utilities_paid_by' => ['sometimes', 'nullable', Rule::in(['owner', 'tenant'])],
             'rooms' => ['sometimes', 'array', 'max:500'],
             'rooms.*.room_number' => ['required', 'string', 'max:100', 'distinct:ignore_case'],
+            'rooms.*.unit_type' => ['sometimes', Rule::in(['flat', 'shop', 'garage', 'space', 'others'])],
             'rooms.*.details' => ['nullable', 'string', 'max:2000'],
             'rooms.*.utilities' => ['nullable', 'string', 'max:2000'],
             'notes' => ['sometimes', 'nullable', 'string'],
