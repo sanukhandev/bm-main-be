@@ -25,23 +25,19 @@ class PropertyProfileService
             $workOrderRelations[] = 'payments.accountTransaction';
         }
 
-        $ownerAgreements = OwnerAgreement::query()
+        $ownerQuery = OwnerAgreement::query()
             ->where('branch_id', $property->branch_id)
-            ->whereHas('properties', fn ($query) => $query->where('properties.id', $property->id))
-            ->with($agreementRelations)
-            ->latest('id')->get();
-
-        $tenantAgreements = TenantAgreement::query()
+            ->whereHas('properties', fn ($query) => $query->where('properties.id', $property->id));
+        $tenantQuery = TenantAgreement::query()
             ->where('branch_id', $property->branch_id)
-            ->whereHas('properties', fn ($query) => $query->where('properties.id', $property->id))
-            ->with($tenantAgreementRelations)
-            ->latest('id')->get();
+            ->whereHas('properties', fn ($query) => $query->where('properties.id', $property->id));
+        $workOrderQuery = WorkOrder::query()->forBranch($property->branch_id)->where('property_id', $property->id);
+        $counts = [(clone $ownerQuery)->count(), (clone $tenantQuery)->count(), (clone $workOrderQuery)->count()];
+        $ownerAgreements = $ownerQuery->with($agreementRelations)->latest('id')->limit(100)->get();
 
-        $workOrders = WorkOrder::query()
-            ->forBranch($property->branch_id)
-            ->where('property_id', $property->id)
-            ->with($workOrderRelations)
-            ->latest('id')->get();
+        $tenantAgreements = $tenantQuery->with($tenantAgreementRelations)->latest('id')->limit(100)->get();
+
+        $workOrders = $workOrderQuery->with($workOrderRelations)->latest('id')->limit(100)->get();
 
         $activeOwners = $ownerAgreements->whereIn('status', self::ACTIVE_OWNER_STATUSES);
         $activeTenants = $tenantAgreements->whereIn('status', self::ACTIVE_TENANT_STATUSES);
@@ -50,6 +46,7 @@ class PropertyProfileService
             'owner_agreements' => $ownerAgreements->map(fn ($agreement) => $this->agreement($agreement, 'owner', $includeFinancials))->values()->all(),
             'tenant_agreements' => $tenantAgreements->map(fn ($agreement) => $this->agreement($agreement, 'tenant', $includeFinancials))->values()->all(),
             'work_orders' => $workOrders->map(fn ($workOrder) => $this->workOrder($workOrder, $includeFinancials))->values()->all(),
+            'history_truncated' => max($counts) > 100,
             'actions' => [
                 'can_create_owner_agreement' => $activeOwners->isEmpty(),
                 'can_create_tenant_agreement' => $activeOwners->isNotEmpty() && $activeTenants->isEmpty(),

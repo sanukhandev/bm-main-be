@@ -52,7 +52,7 @@ final class AgreementRiskSkill implements ZaakiyReadSkill
             return [$priority($left), $left['end_date'] ?? '9999-12-31', -((float) ($left['overdue'] ?? 0)), $left['agreement_no']]
                 <=> [$priority($right), $right['end_date'] ?? '9999-12-31', -((float) ($right['overdue'] ?? 0)), $right['agreement_no']];
         });
-        $rows = array_slice($rows, 0, 25);
+        $displayRows = array_slice($rows, 0, 25);
 
         $signalCounts = [];
         $totalOutstanding = 0.0;
@@ -80,7 +80,7 @@ final class AgreementRiskSkill implements ZaakiyReadSkill
         $breakdowns = ['attention_signals' => collect($signalCounts)->map(fn (int $count, string $code): array => ['code' => $code, 'agreement_count' => $count])->values()->all()];
         $sources = [];
         $records = [];
-        foreach ($rows as $row) {
+        foreach ($displayRows as $row) {
             $records[] = $row;
             $sources[] = $this->source($row['type'], $row['id'], $row['agreement_no']);
             $sources[] = $this->source('customer', $row['party_id'], $row['party_code']);
@@ -88,7 +88,7 @@ final class AgreementRiskSkill implements ZaakiyReadSkill
 
         $warnings = $financial ? [] : [['code' => 'FINANCIAL_DATA_RESTRICTED', 'message' => 'Financial attention signals require accounts.view.']];
         $navigation = [['label' => 'View agreement attention', 'route' => '/app/reports/agreement-expiry', 'query' => []]];
-        foreach (array_slice($rows, 0, 5) as $row) {
+        foreach (array_slice($records, 0, 5) as $row) {
             $navigation[] = ['label' => 'View '.$row['agreement_no'], 'route' => '/app/'.($row['type'] === 'owner_agreement' ? 'owner-agreements' : 'tenant-agreements').'/'.$row['id'], 'query' => []];
         }
 
@@ -103,7 +103,7 @@ final class AgreementRiskSkill implements ZaakiyReadSkill
             navigation: $navigation,
             suggestedFollowups: $this->suggestions($financial),
             timeRange: $range,
-            meta: ['result_type' => 'agreement_risk', 'branch_scoped' => true, 'financial_included' => $financial, 'deterministic' => true, 'risk_score' => false, 'record_count' => count($records)],
+            meta: ['result_type' => 'agreement_risk', 'branch_scoped' => true, 'financial_included' => $financial, 'deterministic' => true, 'risk_score' => false, 'record_count' => count($records), 'total_count' => count($rows)],
         );
     }
 

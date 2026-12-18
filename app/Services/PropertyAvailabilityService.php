@@ -176,9 +176,13 @@ class PropertyAvailabilityService
         return $query;
     }
 
-    public function availableRoomIds(int $branchId, int $propertyId, CarbonImmutable $startDate, CarbonImmutable $endDate, ?int $excludeTenantAgreementId = null): array
+    public function availableRoomIdsByProperty(int $branchId, array $propertyIds, CarbonImmutable $startDate, CarbonImmutable $endDate, ?int $excludeTenantAgreementId = null): array
     {
-        return DB::table('property_rooms as rooms')->where('rooms.branch_id', $branchId)->where('rooms.property_id', $propertyId)
+        if ($propertyIds === []) {
+            return [];
+        }
+
+        return DB::table('property_rooms as rooms')->where('rooms.branch_id', $branchId)->whereIn('rooms.property_id', $propertyIds)
             ->whereNotExists(fn ($whole) => $whole->selectRaw('1')->from('tenant_agreement_properties as occupancy')->join('tenant_agreements as tenants', 'tenants.id', '=', 'occupancy.tenant_agreement_id')
                 ->whereColumn('occupancy.property_id', 'rooms.property_id')->where('occupancy.branch_id', $branchId)->where('tenants.branch_id', $branchId)->whereNull('tenants.deleted_at')
                 ->whereIn('tenants.status', self::BLOCKING_TENANT_STATUSES)->when($excludeTenantAgreementId, fn ($q) => $q->where('tenants.id', '!=', $excludeTenantAgreementId))
@@ -189,6 +193,7 @@ class PropertyAvailabilityService
                 ->when($excludeTenantAgreementId, fn ($q) => $q->where('tenants.id', '!=', $excludeTenantAgreementId))->where('tenants.start_date', '<=', $endDate->toDateString())->where('tenants.end_date', '>=', $startDate->toDateString())
                 ->whereNotExists(fn ($whole) => $whole->selectRaw('1')->from('tenant_agreement_properties as occupancy')->whereColumn('occupancy.tenant_agreement_id', 'assigned.tenant_agreement_id')->whereColumn('occupancy.property_id', 'assigned.property_id')
                     ->whereNotExists(fn ($none) => $none->selectRaw('1')->from('tenant_agreement_property_rooms as all_rooms')->whereColumn('all_rooms.tenant_agreement_id', 'occupancy.tenant_agreement_id')->whereColumn('all_rooms.property_id', 'occupancy.property_id'))))
-            ->orderBy('rooms.id')->pluck('rooms.id')->map(fn ($id) => (int) $id)->all();
+            ->orderBy('rooms.id')->get(['rooms.property_id', 'rooms.id'])->groupBy('property_id')
+            ->map(fn ($rooms) => $rooms->pluck('id')->map(fn ($id) => (int) $id)->all())->all();
     }
 }

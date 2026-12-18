@@ -34,12 +34,25 @@ class AdministrationController extends Controller
 
     public function storeBranch(StoreBranchRequest $request)
     {
+        $this->ensureSuperAdmin($request);
         $data = $request->validated();
         $data['state_or_emirate'] = trim($data['state_or_emirate']);
         $branch = DB::transaction(function () use ($data) {
-            $data['code'] = $this->nextBranchCode($data['state_or_emirate']);
+            $prefix = $this->branchCodePrefix($data['state_or_emirate']);
+            $lockName = 'branch-code:'.$prefix;
+            $mysqlLock = DB::connection()->getDriverName() === 'mysql';
+            if ($mysqlLock && (int) (DB::selectOne('SELECT GET_LOCK(?, 10) AS acquired', [$lockName])->acquired ?? 0) !== 1) {
+                throw new ApiException('BRANCH_CODE_LOCK_TIMEOUT', 'Could not reserve a branch code. Please retry.', 503);
+            }
+            try {
+                $data['code'] = $this->nextBranchCode($data['state_or_emirate'], $prefix);
 
-            return Branch::query()->create($data);
+                return Branch::query()->create($data);
+            } finally {
+                if ($mysqlLock) {
+                    DB::selectOne('SELECT RELEASE_LOCK(?) AS released', [$lockName]);
+                }
+            }
         });
         app(AuditService::class)->record('branch.created', $branch, null, $branch->only(['code', 'name', 'legal_name', 'license_id', 'phone', 'address_line_1', 'address_line_2', 'city', 'state_or_emirate', 'status']), [], null, $request->user()->id);
 
@@ -48,6 +61,7 @@ class AdministrationController extends Controller
 
     public function updateBranch(UpdateBranchRequest $request, Branch $branch)
     {
+        $this->ensureSuperAdmin($request);
         $before = $branch->only(['code', 'name', 'legal_name', 'license_id', 'phone', 'address_line_1', 'address_line_2', 'city', 'state_or_emirate', 'status']);
         $branch->fill($request->validated())->save();
         app(AuditService::class)->record('branch.updated', $branch, $before, $branch->only(['code', 'name', 'legal_name', 'license_id', 'phone', 'address_line_1', 'address_line_2', 'city', 'state_or_emirate', 'status']), [], null, $request->user()->id);
@@ -104,6 +118,7 @@ class AdministrationController extends Controller
         return DB::transaction(function () use ($data, $before, $request, $user) {
             $roles = $this->validatedRoles($data['roles']);
             $this->ensureRoleScope($roles);
+            $this->lockSuperAdmins();
             $user->forceFill(array_filter([
                 'name' => $data['name'],
                 'email' => $data['email'],
@@ -128,15 +143,18 @@ class AdministrationController extends Controller
         if ($user->is($request->user()) && $status !== 'active') {
             throw new ApiException('INVALID_USER_STATUS', 'You cannot suspend or deactivate your own account.', 422);
         }
-        if ($status !== 'active' && $user->isSuperAdmin() && User::query()->where('status', 'active')->where('id', '<>', $user->id)->whereHas('globalRoles', fn ($query) => $query->where('key', 'super_admin'))->doesntExist()) {
-            throw new ApiException('LAST_SUPER_ADMIN', 'At least one active super admin must remain.', 422);
-        }
-
         $before = ['status' => $user->status];
-        $user->forceFill(['status' => $status])->save();
-        if ($status !== 'active') {
-            $this->revokeAccessCredentials($user);
-        }
+        DB::transaction(function () use ($status, $user) {
+            $this->lockSuperAdmins();
+            $this->guardSuperAdminRemoval($user, collect());
+            if ($status !== 'active' && $user->isSuperAdmin() && User::query()->where('status', 'active')->where('id', '<>', $user->id)->whereHas('globalRoles', fn ($query) => $query->where('key', 'super_admin'))->doesntExist()) {
+                throw new ApiException('LAST_SUPER_ADMIN', 'At least one active super admin must remain.', 422);
+            }
+            $user->forceFill(['status' => $status])->save();
+            if ($status !== 'active') {
+                $this->revokeAccessCredentials($user);
+            }
+        });
         app(AuditService::class)->record($status === 'active' ? 'user.activated' : 'user.deactivated', $user, $before, ['status' => $status], [], null, $request->user()->id);
 
         return response()->json(['data' => $this->userPayload($user->fresh())]);
@@ -151,6 +169,7 @@ class AdministrationController extends Controller
 
     public function storeRole(StoreRoleRequest $request)
     {
+        $this->ensureSuperAdmin($request);
         $data = $request->validated();
         $role = DB::transaction(function () use ($data, $request) {
             $role = Role::query()->forceCreate([
@@ -171,6 +190,7 @@ class AdministrationController extends Controller
 
     public function updateRole(UpdateRoleRequest $request, Role $role)
     {
+        $this->ensureSuperAdmin($request);
         if ($role->is_system) {
             throw new ApiException('SYSTEM_ROLE_IMMUTABLE', 'System roles cannot be modified.', 422);
         }
@@ -203,6 +223,7 @@ class AdministrationController extends Controller
 
     public function storePermission(StorePermissionRequest $request)
     {
+        $this->ensureSuperAdmin($request);
         $permission = Permission::query()->create($request->validated());
         app(AuditService::class)->record('permission.created', $permission, null, $permission->only(['key', 'name']), [], null, $request->user()->id);
 
@@ -211,6 +232,7 @@ class AdministrationController extends Controller
 
     public function updatePermission(UpdatePermissionRequest $request, Permission $permission)
     {
+        $this->ensureSuperAdmin($request);
         $before = $permission->only(['key', 'name']);
         $permission->update($request->validated());
         app(AuditService::class)->record('permission.updated', $permission, $before, $permission->fresh()->only(['key', 'name']), [], null, $request->user()->id);
@@ -254,16 +276,21 @@ class AdministrationController extends Controller
         $role->permissions()->sync($permissionIds);
     }
 
-    private function nextBranchCode(string $emirate): string
+    private function nextBranchCode(string $emirate, string $prefix): string
     {
-        Branch::query()->lockForUpdate()->get('id');
-        $prefix = ['Abu Dhabi' => 'AUH', 'Ajman' => 'AJM', 'Dubai' => 'DXB', 'Fujairah' => 'FUJ', 'Ras Al Khaimah' => 'RAK', 'Sharjah' => 'SHJ', 'Umm Al Quwain' => 'UAQ'][$emirate] ?? strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $emirate), 0, 3));
-        $prefix = $prefix ?: 'UAE';
-        $last = Branch::query()->lockForUpdate()->where('state_or_emirate', $emirate)->get('code')->reduce(function (int $max, Branch $branch) use ($prefix): int {
+        $query = Branch::query()->where('state_or_emirate', $emirate)->where('code', 'like', $prefix.'-%');
+        $last = $query->get('code')->reduce(function (int $max, Branch $branch) use ($prefix): int {
             return preg_match('/^'.preg_quote($prefix, '/').'-(\d+)$/i', $branch->code, $match) ? max($max, (int) $match[1]) : $max;
         }, 0);
 
         return sprintf('%s-%03d', $prefix, $last + 1);
+    }
+
+    private function branchCodePrefix(string $emirate): string
+    {
+        $prefix = ['Abu Dhabi' => 'AUH', 'Ajman' => 'AJM', 'Dubai' => 'DXB', 'Fujairah' => 'FUJ', 'Ras Al Khaimah' => 'RAK', 'Sharjah' => 'SHJ', 'Umm Al Quwain' => 'UAQ'][$emirate] ?? strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $emirate), 0, 3));
+
+        return $prefix ?: 'UAE';
     }
 
     private function validatedRoles(array $keys)
@@ -325,9 +352,17 @@ class AdministrationController extends Controller
         if (! $user->isSuperAdmin() || $roles->contains('key', 'super_admin')) {
             return;
         }
+        $this->lockSuperAdmins();
         if (User::query()->where('status', 'active')->where('id', '<>', $user->id)->whereHas('globalRoles', fn ($query) => $query->where('key', 'super_admin'))->doesntExist()) {
             throw new ApiException('LAST_SUPER_ADMIN', 'At least one active super admin must remain.', 422);
         }
+    }
+
+    private function lockSuperAdmins(): void
+    {
+        DB::table('users')->join('user_global_roles', 'user_global_roles.user_id', '=', 'users.id')
+            ->join('roles', 'roles.id', '=', 'user_global_roles.role_id')
+            ->where('users.status', 'active')->where('roles.key', 'super_admin')->lockForUpdate()->get(['users.id']);
     }
 
     private function accessSnapshot(User $user): array

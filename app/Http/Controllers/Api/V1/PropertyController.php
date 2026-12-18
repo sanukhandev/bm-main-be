@@ -152,10 +152,11 @@ class PropertyController extends Controller
             ->orWhereRaw("unit_number LIKE ? ESCAPE '!'", [SqlLike::contains($value)])));
 
         $properties = $query->orderBy('name')->paginate($filters['per_page'] ?? 25);
+        $availableRoomIds = $availability->availableRoomIdsByProperty(
+            $branchContext->id(), $properties->getCollection()->modelKeys(), CarbonImmutable::parse($filters['start_date']), CarbonImmutable::parse($filters['end_date']), $filters['exclude_tenant_agreement_id'] ?? null,
+        );
         foreach ($properties as $property) {
-            $property->setAttribute('available_room_ids', $availability->availableRoomIds(
-                $branchContext->id(), $property->id, CarbonImmutable::parse($filters['start_date']), CarbonImmutable::parse($filters['end_date']), $filters['exclude_tenant_agreement_id'] ?? null,
-            ));
+            $property->setAttribute('available_room_ids', $availableRoomIds[$property->id] ?? []);
         }
 
         return PropertyResource::collection($properties);

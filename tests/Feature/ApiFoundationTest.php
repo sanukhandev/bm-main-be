@@ -328,6 +328,17 @@ class ApiFoundationTest extends TestCase
         $this->assertNotSame($first->json('data.code'), $second->json('data.code'));
     }
 
+    public function test_non_super_admin_cannot_write_administration_resources(): void
+    {
+        $this->actingAs($this->branchUser, 'web');
+
+        $this->postJson('/api/v1/admin/branches', [
+            'name' => 'Forbidden', 'state_or_emirate' => 'Dubai', 'timezone' => 'Asia/Dubai', 'currency_code' => 'AED',
+        ])->assertForbidden();
+        $this->postJson('/api/v1/admin/roles', ['key' => 'forbidden', 'name' => 'Forbidden'])->assertForbidden();
+        $this->postJson('/api/v1/admin/permissions', ['key' => 'forbidden.view', 'name' => 'Forbidden'])->assertForbidden();
+    }
+
     public function test_super_admin_can_create_update_and_suspend_users_with_branch_access(): void
     {
         $superAdmin = $this->superAdmin();

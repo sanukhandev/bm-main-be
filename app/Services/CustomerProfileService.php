@@ -18,11 +18,17 @@ class CustomerProfileService
         if ($includeTransactions) {
             $agreementRelations = array_merge($agreementRelations, ['installments.allocations.transaction', 'additionalPayments.accountTransaction']);
         }
-        $ownerAgreements = $owner ? OwnerAgreement::query()->where('branch_id', $customer->branch_id)->where('owner_customer_id', $customer->id)->with($agreementRelations)->latest()->get() : collect();
-        $tenantAgreements = $tenant ? TenantAgreement::query()->where('branch_id', $customer->branch_id)->where('tenant_customer_id', $customer->id)->with($agreementRelations)->latest()->get() : collect();
+        $ownerQuery = OwnerAgreement::query()->where('branch_id', $customer->branch_id)->where('owner_customer_id', $customer->id);
+        $tenantQuery = TenantAgreement::query()->where('branch_id', $customer->branch_id)->where('tenant_customer_id', $customer->id);
+        $ownerCount = $owner ? (clone $ownerQuery)->count() : 0;
+        $tenantCount = $tenant ? (clone $tenantQuery)->count() : 0;
+        $ownerAgreements = $owner ? $ownerQuery->with($agreementRelations)->latest()->limit(100)->get() : collect();
+        $tenantAgreements = $tenant ? $tenantQuery->with($agreementRelations)->latest()->limit(100)->get() : collect();
 
+        $ownedPropertiesQuery = DB::table('properties')->where('branch_id', $customer->branch_id)->where('owner_customer_id', $customer->id)->whereNull('deleted_at');
+        $ownedPropertyCount = $owner ? (clone $ownedPropertiesQuery)->count() : 0;
         $properties = $owner
-            ? DB::table('properties')->where('branch_id', $customer->branch_id)->where('owner_customer_id', $customer->id)->whereNull('deleted_at')->orderBy('property_code')->get()
+            ? $ownedPropertiesQuery->orderBy('property_code')->limit(100)->get()
             : $tenantAgreements->flatMap->properties->unique('id')->values();
 
         $transactions = $includeTransactions ? $this->transactions($customer) : ['data' => [], 'total' => 0, 'truncated' => false];
@@ -42,6 +48,7 @@ class CustomerProfileService
                 'owner' => $this->agreements($ownerAgreements, $includeTransactions),
                 'tenant' => $this->agreements($tenantAgreements, $includeTransactions),
             ],
+            'history_truncated' => $ownerCount > 100 || $tenantCount > 100 || $ownedPropertyCount > 100,
             'transactions' => $transactions,
             'financial_restricted' => ! $includeTransactions,
         ];
