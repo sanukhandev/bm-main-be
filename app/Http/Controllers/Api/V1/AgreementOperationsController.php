@@ -22,6 +22,7 @@ use App\Services\AgreementLifecycleService;
 use App\Services\AgreementScheduleService;
 use App\Services\DocumentNumberGenerator;
 use App\Services\PaymentModeDetails;
+use App\Support\AgreementPaymentDirection;
 use App\Support\Branch\BranchContext;
 use Illuminate\Support\Facades\Gate;
 
@@ -84,7 +85,7 @@ class AgreementOperationsController extends Controller
     {
         $this->agreement($type, $agreement, $context);
         $data = $request->validated();
-        $data['direction'] = $type === 'owner' ? 'outward' : 'inward';
+        $data['direction'] = AgreementPaymentDirection::resolve($type, $data['category']);
         $payment = AgreementAdditionalPayment::query()->create(['branch_id' => $context->id(), 'owner_agreement_id' => $type === 'owner' ? $agreement : null, 'tenant_agreement_id' => $type === 'tenant' ? $agreement : null, 'created_by' => $request->user()->getAuthIdentifier(), ...PaymentModeDetails::normalize($data)]);
 
         return ['data' => $payment];

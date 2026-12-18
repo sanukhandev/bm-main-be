@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Services\AuditService;
 use App\Services\DocumentNumberGenerator;
 use App\Services\PaymentModeDetails;
+use App\Support\AgreementPaymentDirection;
 use Illuminate\Support\Facades\DB;
 
 class PostAdditionalAgreementPayment
@@ -43,8 +44,7 @@ class PostAdditionalAgreementPayment
                 throw new ApiException('AGREEMENT_NOT_PAYABLE', 'The agreement is not payable.', 422);
             }
 
-            // Agreement type is authoritative: owners are paid outward and tenants pay inward.
-            $direction = $type === 'owner' ? 'outward' : 'inward';
+            $direction = AgreementPaymentDirection::resolve($type, $lockedLine->category);
             $details = PaymentModeDetails::normalize(['payment_mode' => $lockedLine->payment_mode, 'remarks' => $lockedLine->particulars, 'cheque_no' => $lockedLine->cheque_no, 'cheque_date' => $lockedLine->cheque_date, 'bank_name' => $lockedLine->bank_name, 'bank_reference' => $lockedLine->bank_reference, 'transfer_date' => $lockedLine->transfer_date]);
             $transaction = AccountTransaction::query()->forceCreate([
                 'branch_id' => $branch->id,

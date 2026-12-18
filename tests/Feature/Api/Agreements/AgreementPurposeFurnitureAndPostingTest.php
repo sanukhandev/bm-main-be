@@ -327,6 +327,334 @@ class AgreementPurposeFurnitureAndPostingTest extends TestCase
         $this->assertSame($tenant['id'], $renewedTenant['renewed_from_agreement_id']);
     }
 
+    public function test_posting_category_override_and_security_installments_uses_authoritative_direction_and_party(): void
+    {
+        $owner = $this->branchRequest()->postJson('/api/v1/owner-agreements', [
+            'owner_customer_id' => $this->customerA,
+            'property_ids' => [$this->propertyId],
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-12-31',
+            'total_amount' => '12000.00',
+            'currency_code' => 'AED',
+            'payment_count' => 1,
+            'payment_mode' => 'cash',
+            'installments' => [
+                [
+                    'installment_no' => 1,
+                    'due_date' => '2026-01-01',
+                    'amount' => '12000.00',
+                    'category' => 'rent',
+                    'particulars' => 'Owner Rent',
+                    'payment_mode' => 'cash',
+                ],
+                [
+                    'installment_no' => 2,
+                    'due_date' => '2026-01-05',
+                    'amount' => '350.00',
+                    'category' => 'office_charges',
+                    'particulars' => 'Owner office fee',
+                    'payment_mode' => 'cash',
+                ],
+                [
+                    'installment_no' => 3,
+                    'due_date' => '2026-01-10',
+                    'amount' => '1500.00',
+                    'category' => 'security',
+                    'particulars' => 'Owner security deposit',
+                    'payment_mode' => 'cash',
+                ],
+            ],
+        ])->assertCreated()->json('data');
+
+        $this->approveAgreement('owner', $owner['id']);
+
+        $tenant = $this->branchRequest()->postJson('/api/v1/tenant-agreements', [
+            'tenant_customer_id' => $this->tenantId,
+            'properties' => [[
+                'property_id' => $this->propertyId,
+                'source_owner_agreement_id' => $owner['id'],
+            ]],
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-12-31',
+            'total_amount' => '24000.00',
+            'currency_code' => 'AED',
+            'payment_count' => 1,
+            'payment_mode' => 'cash',
+            'installments' => [
+                [
+                    'installment_no' => 1,
+                    'due_date' => '2026-01-01',
+                    'amount' => '24000.00',
+                    'category' => 'rent',
+                    'particulars' => 'Tenant Rent',
+                    'payment_mode' => 'cash',
+                ],
+                [
+                    'installment_no' => 2,
+                    'due_date' => '2026-01-05',
+                    'amount' => '450.00',
+                    'category' => 'sewage_charges',
+                    'particulars' => 'Tenant sewage charge',
+                    'payment_mode' => 'cash',
+                ],
+                [
+                    'installment_no' => 3,
+                    'due_date' => '2026-01-10',
+                    'amount' => '2000.00',
+                    'category' => 'security',
+                    'particulars' => 'Tenant security deposit',
+                    'payment_mode' => 'cash',
+                ],
+            ],
+        ])->assertCreated()->json('data');
+
+        $this->approveAgreement('tenant', $tenant['id']);
+
+        $ownerByCategory = collect($owner['installments'])->keyBy('category');
+        $tenantByCategory = collect($tenant['installments'])->keyBy('category');
+
+        // Tenant sewage_charges -> outward (OUTWARD_RECEIPT), party is tenant
+        $tenantSewageTx = $this->branchRequest()->postJson('/api/v1/tenant-agreements/'.$tenant['id'].'/payments', [
+            'installment_id' => $tenantByCategory['sewage_charges']['id'],
+            'amount' => '450.00',
+            'payment_mode' => 'cash',
+            'payment_date' => '2026-01-05',
+        ])->assertCreated()
+            ->assertJsonPath('data.direction', 'outward')
+            ->assertJsonPath('data.party.id', $this->tenantId)
+            ->json('data');
+        $this->assertStringContainsString('-OR-', $tenantSewageTx['document_no']);
+        $this->assertDatabaseHas('account_transactions', [
+            'id' => $tenantSewageTx['id'],
+            'direction' => 'outward',
+            'party_customer_id' => $this->tenantId,
+        ]);
+
+        // Owner office_charges -> inward (INWARD_RECEIPT), party is owner
+        $ownerOfficeTx = $this->branchRequest()->postJson('/api/v1/owner-agreements/'.$owner['id'].'/payments', [
+            'installment_id' => $ownerByCategory['office_charges']['id'],
+            'amount' => '350.00',
+            'payment_mode' => 'cash',
+            'payment_date' => '2026-01-05',
+        ])->assertCreated()
+            ->assertJsonPath('data.direction', 'inward')
+            ->assertJsonPath('data.party.id', $this->customerA)
+            ->json('data');
+        $this->assertStringContainsString('-IR-', $ownerOfficeTx['document_no']);
+        $this->assertDatabaseHas('account_transactions', [
+            'id' => $ownerOfficeTx['id'],
+            'direction' => 'inward',
+            'party_customer_id' => $this->customerA,
+        ]);
+
+        // Owner security -> outward (OUTWARD_RECEIPT), party is owner
+        $ownerSecurityTx = $this->branchRequest()->postJson('/api/v1/owner-agreements/'.$owner['id'].'/payments', [
+            'installment_id' => $ownerByCategory['security']['id'],
+            'amount' => '1500.00',
+            'payment_mode' => 'cash',
+            'payment_date' => '2026-01-10',
+        ])->assertCreated()
+            ->assertJsonPath('data.direction', 'outward')
+            ->assertJsonPath('data.party.id', $this->customerA)
+            ->json('data');
+        $this->assertStringContainsString('-OR-', $ownerSecurityTx['document_no']);
+        $this->assertDatabaseHas('account_transactions', [
+            'id' => $ownerSecurityTx['id'],
+            'direction' => 'outward',
+            'party_customer_id' => $this->customerA,
+        ]);
+
+        // Tenant security -> inward (INWARD_RECEIPT), party is tenant
+        $tenantSecurityTx = $this->branchRequest()->postJson('/api/v1/tenant-agreements/'.$tenant['id'].'/payments', [
+            'installment_id' => $tenantByCategory['security']['id'],
+            'amount' => '2000.00',
+            'payment_mode' => 'cash',
+            'payment_date' => '2026-01-10',
+        ])->assertCreated()
+            ->assertJsonPath('data.direction', 'inward')
+            ->assertJsonPath('data.party.id', $this->tenantId)
+            ->json('data');
+        $this->assertStringContainsString('-IR-', $tenantSecurityTx['document_no']);
+        $this->assertDatabaseHas('account_transactions', [
+            'id' => $tenantSecurityTx['id'],
+            'direction' => 'inward',
+            'party_customer_id' => $this->tenantId,
+        ]);
+    }
+
+    public function test_lump_sum_posting_excludes_opposite_direction_installments(): void
+    {
+        $owner = $this->createOwner();
+        $this->approveAgreement('owner', $owner['id']);
+
+        $tenant = $this->branchRequest()->postJson('/api/v1/tenant-agreements', [
+            'tenant_customer_id' => $this->tenantId,
+            'properties' => [[
+                'property_id' => $this->propertyId,
+                'source_owner_agreement_id' => $owner['id'],
+            ]],
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-12-31',
+            'total_amount' => '1000.00',
+            'currency_code' => 'AED',
+            'payment_count' => 1,
+            'payment_mode' => 'cash',
+            'installments' => [
+                [
+                    'installment_no' => 1,
+                    'due_date' => '2026-01-01',
+                    'amount' => '1000.00',
+                    'category' => 'rent',
+                    'particulars' => 'Tenant Rent 1',
+                    'payment_mode' => 'cash',
+                ],
+                [
+                    'installment_no' => 2,
+                    'due_date' => '2026-01-05',
+                    'amount' => '200.00',
+                    'category' => 'sewage_charges',
+                    'particulars' => 'Tenant sewage charge',
+                    'payment_mode' => 'cash',
+                ],
+            ],
+        ])->assertCreated()->json('data');
+
+        $this->approveAgreement('tenant', $tenant['id']);
+
+        $byCategory = collect($tenant['installments'])->keyBy('category');
+
+        // Attempting lump-sum for 1200.00 (rent + sewage) rejects with 422 PAYMENT_EXCEEDS_OUTSTANDING
+        $this->branchRequest()->postJson('/api/v1/tenant-agreements/'.$tenant['id'].'/payments', [
+            'amount' => '1200.00',
+            'payment_mode' => 'cash',
+            'payment_date' => '2026-01-01',
+        ])->assertStatus(422)
+            ->assertJsonPath('code', 'PAYMENT_EXCEEDS_OUTSTANDING');
+
+        // Lump-sum for 1000.00 allocates only to rent (inward) and leaves sewage_charges pending
+        $tx = $this->branchRequest()->postJson('/api/v1/tenant-agreements/'.$tenant['id'].'/payments', [
+            'amount' => '1000.00',
+            'payment_mode' => 'cash',
+            'payment_date' => '2026-01-01',
+        ])->assertCreated()
+            ->assertJsonPath('data.direction', 'inward')
+            ->assertJsonPath('data.party.id', $this->tenantId)
+            ->json('data');
+        $this->assertStringContainsString('-IR-', $tx['document_no']);
+
+        $this->assertDatabaseHas('tenant_agreement_installments', [
+            'id' => $byCategory['rent']['id'],
+            'status' => 'paid',
+            'paid_amount' => '1000.00',
+        ]);
+        $this->assertDatabaseHas('tenant_agreement_installments', [
+            'id' => $byCategory['sewage_charges']['id'],
+            'status' => 'pending',
+            'paid_amount' => '0.00',
+        ]);
+        $this->assertDatabaseCount('account_transaction_allocations', 1);
+        $this->assertDatabaseHas('account_transaction_allocations', [
+            'account_transaction_id' => $tx['id'],
+            'tenant_agreement_installment_id' => $byCategory['rent']['id'],
+            'amount' => '1000.00',
+        ]);
+    }
+
+    public function test_additional_payment_lines_enforce_authoritative_direction_on_create_and_post(): void
+    {
+        $owner = $this->createOwner();
+        $this->approveAgreement('owner', $owner['id']);
+        $tenant = $this->createTenant($owner['id']);
+        $this->approveAgreement('tenant', $tenant['id']);
+
+        // sewage_charges on tenant (client sends inward) -> stored & posted as outward (OUTWARD_RECEIPT)
+        $sewageLine = $this->branchRequest()->postJson('/api/v1/tenant-agreements/'.$tenant['id'].'/additional-payments', [
+            'direction' => 'inward',
+            'category' => 'sewage_charges',
+            'particulars' => 'Municipality sewage charge',
+            'amount' => '250.00',
+            'due_date' => '2026-02-01',
+            'payment_mode' => 'cash',
+        ])->assertOk()
+            ->assertJsonPath('data.direction', 'outward')
+            ->json('data');
+
+        $sewageTx = $this->branchRequest()->patchJson('/api/v1/tenant-agreements/'.$tenant['id'].'/additional-payments/'.$sewageLine['id'].'/status', [
+            'status' => 'paid',
+        ])->assertOk()
+            ->assertJsonPath('data.direction', 'outward')
+            ->assertJsonPath('data.party_customer_id', $this->tenantId)
+            ->json('data');
+        $this->assertStringContainsString('-OR-', $sewageTx['document_no']);
+
+        // office_charges on owner (client sends outward) -> stored & posted as inward (INWARD_RECEIPT)
+        $officeLine = $this->branchRequest()->postJson('/api/v1/owner-agreements/'.$owner['id'].'/additional-payments', [
+            'direction' => 'outward',
+            'category' => 'office_charges',
+            'particulars' => 'Admin office charge',
+            'amount' => '300.00',
+            'due_date' => '2026-02-01',
+            'payment_mode' => 'cash',
+        ])->assertOk()
+            ->assertJsonPath('data.direction', 'inward')
+            ->json('data');
+
+        $officeTx = $this->branchRequest()->patchJson('/api/v1/owner-agreements/'.$owner['id'].'/additional-payments/'.$officeLine['id'].'/status', [
+            'status' => 'paid',
+        ])->assertOk()
+            ->assertJsonPath('data.direction', 'inward')
+            ->assertJsonPath('data.party_customer_id', $this->customerA)
+            ->json('data');
+        $this->assertStringContainsString('-IR-', $officeTx['document_no']);
+
+        // security_deposit on owner (client sends inward) -> stored & posted as outward (OUTWARD_RECEIPT)
+        $ownerSecurityLine = $this->branchRequest()->postJson('/api/v1/owner-agreements/'.$owner['id'].'/additional-payments', [
+            'direction' => 'inward',
+            'category' => 'security_deposit',
+            'particulars' => 'Owner security deposit',
+            'amount' => '1000.00',
+            'due_date' => '2026-02-01',
+            'payment_mode' => 'cash',
+        ])->assertOk()
+            ->assertJsonPath('data.direction', 'outward')
+            ->json('data');
+
+        $ownerSecurityTx = $this->branchRequest()->patchJson('/api/v1/owner-agreements/'.$owner['id'].'/additional-payments/'.$ownerSecurityLine['id'].'/status', [
+            'status' => 'paid',
+        ])->assertOk()
+            ->assertJsonPath('data.direction', 'outward')
+            ->assertJsonPath('data.party_customer_id', $this->customerA)
+            ->json('data');
+        $this->assertStringContainsString('-OR-', $ownerSecurityTx['document_no']);
+
+        // security_deposit on tenant (client sends outward) -> stored & posted as inward (INWARD_RECEIPT)
+        $tenantSecurityLine = $this->branchRequest()->postJson('/api/v1/tenant-agreements/'.$tenant['id'].'/additional-payments', [
+            'direction' => 'outward',
+            'category' => 'security_deposit',
+            'particulars' => 'Tenant security deposit',
+            'amount' => '1500.00',
+            'due_date' => '2026-02-01',
+            'payment_mode' => 'cash',
+        ])->assertOk()
+            ->assertJsonPath('data.direction', 'inward')
+            ->json('data');
+
+        $tenantSecurityTx = $this->branchRequest()->patchJson('/api/v1/tenant-agreements/'.$tenant['id'].'/additional-payments/'.$tenantSecurityLine['id'].'/status', [
+            'status' => 'paid',
+        ])->assertOk()
+            ->assertJsonPath('data.direction', 'inward')
+            ->assertJsonPath('data.party_customer_id', $this->tenantId)
+            ->json('data');
+        $this->assertStringContainsString('-IR-', $tenantSecurityTx['document_no']);
+    }
+
+    private function approveAgreement(string $type, int $id): void
+    {
+        $prefix = $type === 'owner' ? 'owner-agreements' : 'tenant-agreements';
+        $this->branchRequest()->postJson("/api/v1/{$prefix}/{$id}/submit")->assertOk();
+        $this->branchRequest()->postJson("/api/v1/{$prefix}/{$id}/approve")->assertOk();
+    }
+
     private function createOwner(): array
     {
         return $this->branchRequest()->postJson('/api/v1/owner-agreements', [

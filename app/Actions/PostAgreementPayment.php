@@ -9,9 +9,11 @@ use App\Models\Branch;
 use App\Services\AuditService;
 use App\Services\DocumentNumberGenerator;
 use App\Services\PaymentModeDetails;
+use App\Support\AgreementPaymentDirection;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 class PostAgreementPayment
 {
@@ -19,7 +21,13 @@ class PostAgreementPayment
 
     public function execute(string $type, int $agreementId, Branch $branch, array $data, int $userId, ?string $idempotencyKey): AccountTransaction
     {
-        return DB::transaction(function () use ($type, $agreementId, $branch, $data, $userId, $idempotencyKey) {
+        try {
+            $defaultDirection = AgreementPaymentDirection::defaultFor($type);
+        } catch (InvalidArgumentException) {
+            throw new ApiException('INVALID_AGREEMENT_TYPE', 'Unsupported agreement payment type.', 422);
+        }
+
+        return DB::transaction(function () use ($type, $defaultDirection, $agreementId, $branch, $data, $userId, $idempotencyKey) {
             if ($idempotencyKey) {
                 $existing = AccountTransaction::query()->where('branch_id', $branch->id)->where('idempotency_key', $idempotencyKey)->first();
                 if ($existing) {
@@ -55,6 +63,16 @@ class PostAgreementPayment
                     throw new ApiException('PAYMENT_ALREADY_POSTED', 'This installment has no outstanding balance.', 422);
                 }
             }
+
+            if (! empty($data['installment_id'])) {
+                $direction = AgreementPaymentDirection::resolve($type, $installments->first()?->category ?? null);
+            } else {
+                $direction = $defaultDirection;
+                $installments = $installments
+                    ->filter(fn ($row) => AgreementPaymentDirection::resolve($type, $row->category ?? null) === $direction)
+                    ->values();
+            }
+
             $amountCents = Money::toCents($data['amount']);
             $outstandingCents = $installments->sum(fn ($row) => Money::toCents((string) $row->amount) - Money::toCents((string) $row->paid_amount));
             if ($amountCents < 1) {
@@ -64,13 +82,8 @@ class PostAgreementPayment
                 throw new ApiException('PAYMENT_EXCEEDS_OUTSTANDING', 'Payment exceeds the outstanding agreement balance.', 422);
             }
 
-            $direction = match ($type) {
-                'tenant' => 'inward',
-                'owner' => 'outward',
-                default => throw new ApiException('INVALID_AGREEMENT_TYPE', 'Unsupported agreement payment type.', 422),
-            };
             $documentType = $direction === 'outward' ? 'OUTWARD_RECEIPT' : 'INWARD_RECEIPT';
-            $partyId = $direction === 'outward' ? $agreement->owner_customer_id : $agreement->tenant_customer_id;
+            $partyId = $type === 'owner' ? $agreement->owner_customer_id : $agreement->tenant_customer_id;
             $paymentSequence = ((int) DB::table('account_transactions')->where('branch_id', $branch->id)->where('source_type', "{$type}_agreement")->where('source_id', $agreementId)->lockForUpdate()->max('payment_sequence')) + 1;
             $details = PaymentModeDetails::normalize($data, $paymentSequence);
             $transaction = AccountTransaction::query()->forceCreate([
