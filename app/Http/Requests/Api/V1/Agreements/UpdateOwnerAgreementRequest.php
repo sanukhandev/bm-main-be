@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api\V1\Agreements;
 
 use App\Http\Requests\Api\V1\Agreements\Concerns\ValidatesAgreementInstallments;
+use App\Support\AgreementPurpose;
 use App\Support\Branch\BranchContext;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -35,11 +36,13 @@ class UpdateOwnerAgreementRequest extends FormRequest
             'payment_frequency' => ['sometimes', 'nullable', 'string', 'max:30'],
             'payment_mode' => ['sometimes', 'required', 'in:cash,cheque,bank_transfer'],
             'utilities_paid_by' => ['sometimes', 'nullable', Rule::in(['owner', 'tenant'])],
+            'purpose' => ['sometimes', 'nullable', Rule::in(AgreementPurpose::values())],
+            'furniture_provided' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'installments' => ['array'],
             'installments.*.installment_no' => ['required', 'integer', 'distinct', 'min:1'],
             'installments.*.due_date' => ['required', 'date_format:Y-m-d'],
             'installments.*.amount' => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
-            'installments.*.category' => ['required', 'in:rent,security,commission,office_charges'],
+            'installments.*.category' => ['required', 'in:rent,security,commission,office_charges,sewage_charges'],
             'installments.*.particulars' => ['required', 'string', 'max:255'],
             'installments.*.payment_mode' => ['sometimes', 'in:cash,cheque,bank_transfer'],
             'terms_text' => ['sometimes', 'nullable', 'string'],

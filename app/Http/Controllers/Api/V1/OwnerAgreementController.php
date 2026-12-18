@@ -61,6 +61,8 @@ class OwnerAgreementController extends Controller
                 'status' => $agreement->status,
                 'total_amount' => $agreement->total_amount,
                 'utilities_paid_by' => $agreement->utilities_paid_by,
+                'purpose' => $agreement->purpose,
+                'furniture_provided' => $agreement->furniture_provided,
             ], ['installments' => collect($installments)->map(fn (array $line) => collect($line)->only(['installment_no', 'due_date', 'amount', 'category', 'particulars'])->all())->all()]);
 
             return $agreement;
@@ -88,7 +90,7 @@ class OwnerAgreementController extends Controller
             $this->ensurePropertiesBelongToOwner($branchContext->id(), $propertyIds, $data['owner_customer_id'] ?? $ownerAgreement->owner_customer_id);
         }
 
-        $before = $ownerAgreement->only(['agreement_no', 'file_no', 'owner_customer_id', 'start_date', 'end_date', 'status', 'total_amount', 'utilities_paid_by']);
+        $before = $ownerAgreement->only(['agreement_no', 'file_no', 'owner_customer_id', 'start_date', 'end_date', 'status', 'total_amount', 'utilities_paid_by', 'purpose', 'furniture_provided']);
         DB::transaction(function () use ($data, $ownerAgreement, $branchContext, $before, $schedules) {
             $propertyIds = $data['property_ids'] ?? null;
             $installments = $data['installments'] ?? null;
@@ -110,7 +112,7 @@ class OwnerAgreementController extends Controller
                 'owner_agreement.updated',
                 $ownerAgreement,
                 $before,
-                $ownerAgreement->only(['agreement_no', 'file_no', 'owner_customer_id', 'start_date', 'end_date', 'status', 'total_amount', 'utilities_paid_by']),
+                $ownerAgreement->only(['agreement_no', 'file_no', 'owner_customer_id', 'start_date', 'end_date', 'status', 'total_amount', 'utilities_paid_by', 'purpose', 'furniture_provided']),
                 $installments === null ? [] : ['installments' => collect($installments)->map(fn (array $line) => collect($line)->only(['installment_no', 'due_date', 'amount', 'category', 'particulars', 'payment_mode'])->all())->all()],
             );
         });

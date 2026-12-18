@@ -116,7 +116,7 @@ class AgreementLifecycleService
                 throw new ApiException('AGREEMENT_CANNOT_RENEW', 'A renewal must start after the original agreement period.', 422);
             }
 
-            $attributes = $source->only(['owner_customer_id', 'tenant_customer_id', 'file_no', 'total_amount', 'currency_code', 'payment_count', 'payment_frequency', 'payment_mode', 'terms_text', 'notes']);
+            $attributes = $source->only(['owner_customer_id', 'tenant_customer_id', 'file_no', 'total_amount', 'currency_code', 'payment_count', 'payment_frequency', 'payment_mode', 'utilities_paid_by', 'purpose', 'furniture_provided', 'terms_text', 'notes']);
             $attributes['start_date'] = $start->toDateString();
             $attributes['end_date'] = $end->toDateString();
             $attributes['agreement_no'] = $numbers->next($branch, $type === 'owner' ? 'OWNER_AGREEMENT' : 'TENANT_AGREEMENT', (int) $start->format('Y'));

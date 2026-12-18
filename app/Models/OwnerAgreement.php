@@ -27,6 +27,8 @@ class OwnerAgreement extends Model
         'payment_frequency',
         'payment_mode',
         'utilities_paid_by',
+        'purpose',
+        'furniture_provided',
         'terms_text',
         'notes',
     ];
