@@ -40,10 +40,11 @@ class OwnerAgreementResource extends JsonResource
                     ? $rows->concat($this->additionalPayments->map(function ($line) {
                         $category = $line->category ?: 'others';
                         $particulars = $line->particulars ?: 'Additional payment';
+                        $direction = AgreementPaymentDirection::resolve('owner', $category);
 
                         return [
                             'id' => 'extra-'.$line->id, 'installment_no' => 'extra-'.$line->id, 'due_date' => $line->due_date?->format('Y-m-d'), 'amount' => $line->amount, 'paid_amount' => '0.00', 'balance' => $line->amount,
-                            'payment_mode' => $line->payment_mode, 'category' => $category, 'particulars' => $particulars, 'transaction_reference' => $this->reference($category, $particulars, $line->direction ?: 'outward'), 'direction' => $line->direction ?: 'outward', 'status' => $line->status, 'notes' => $particulars.' | '.$category, 'is_extra' => true,
+                            'payment_mode' => $line->payment_mode, 'category' => $category, 'particulars' => $particulars, 'transaction_reference' => $this->reference($category, $particulars, $direction), 'direction' => $direction, 'status' => $line->status, 'notes' => $particulars.' | '.$category, 'is_extra' => true,
                             'receipt' => $this->receiptForAdditional($line),
                             'receipts' => $this->receiptsForAdditional($line),
                         ];

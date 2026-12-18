@@ -6,6 +6,7 @@ use App\Models\AccountTransaction;
 use App\Models\Customer;
 use App\Models\OwnerAgreement;
 use App\Models\TenantAgreement;
+use App\Support\AgreementPaymentDirection;
 use Illuminate\Support\Facades\DB;
 
 class CustomerProfileService
@@ -76,8 +77,8 @@ class CustomerProfileService
 
     private function paymentLines($agreement): array
     {
-        $direction = $agreement instanceof OwnerAgreement ? 'outward' : 'inward';
-        $scheduled = $agreement->installments->map(function ($line) use ($direction) {
+        $agreementType = $agreement instanceof OwnerAgreement ? 'owner' : 'tenant';
+        $scheduled = $agreement->installments->map(function ($line) use ($agreementType) {
             $receipt = null;
             if ($line->status === 'paid') {
                 $transaction = $line->allocations->map->transaction
@@ -95,7 +96,7 @@ class CustomerProfileService
                 'amount' => $line->amount,
                 'paid_amount' => $line->paid_amount,
                 'balance' => number_format((float) $line->amount - (float) $line->paid_amount, 2, '.', ''),
-                'direction' => $direction,
+                'direction' => AgreementPaymentDirection::resolve($agreementType, $line->category),
                 'payment_mode' => $line->payment_mode,
                 'status' => $line->status,
                 'receipt' => $receipt,

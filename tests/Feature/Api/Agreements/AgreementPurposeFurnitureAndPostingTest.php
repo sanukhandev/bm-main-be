@@ -560,6 +560,197 @@ class AgreementPurposeFurnitureAndPostingTest extends TestCase
         ]);
     }
 
+    public function test_owner_lump_sum_posting_excludes_opposite_direction_installments(): void
+    {
+        $owner = $this->branchRequest()->postJson('/api/v1/owner-agreements', [
+            'owner_customer_id' => $this->customerA,
+            'property_ids' => [$this->propertyId],
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-12-31',
+            'total_amount' => '1000.00',
+            'currency_code' => 'AED',
+            'payment_count' => 1,
+            'payment_mode' => 'cash',
+            'installments' => [
+                [
+                    'installment_no' => 1,
+                    'due_date' => '2026-01-01',
+                    'amount' => '1000.00',
+                    'category' => 'rent',
+                    'particulars' => 'Owner Rent 1',
+                    'payment_mode' => 'cash',
+                ],
+                [
+                    'installment_no' => 2,
+                    'due_date' => '2026-01-05',
+                    'amount' => '200.00',
+                    'category' => 'office_charges',
+                    'particulars' => 'Owner office charge',
+                    'payment_mode' => 'cash',
+                ],
+            ],
+        ])->assertCreated()->json('data');
+
+        $this->approveAgreement('owner', $owner['id']);
+
+        $byCategory = collect($owner['installments'])->keyBy('category');
+
+        // Attempting lump-sum for 1200.00 (rent + office_charges) rejects with 422 PAYMENT_EXCEEDS_OUTSTANDING
+        $this->branchRequest()->postJson('/api/v1/owner-agreements/'.$owner['id'].'/payments', [
+            'amount' => '1200.00',
+            'payment_mode' => 'cash',
+            'payment_date' => '2026-01-01',
+        ])->assertStatus(422)
+            ->assertJsonPath('code', 'PAYMENT_EXCEEDS_OUTSTANDING');
+
+        // Lump-sum for 1000.00 allocates only to rent (outward) and leaves office_charges pending
+        $tx = $this->branchRequest()->postJson('/api/v1/owner-agreements/'.$owner['id'].'/payments', [
+            'amount' => '1000.00',
+            'payment_mode' => 'cash',
+            'payment_date' => '2026-01-01',
+        ])->assertCreated()
+            ->assertJsonPath('data.direction', 'outward')
+            ->assertJsonPath('data.party.id', $this->customerA)
+            ->json('data');
+        $this->assertStringContainsString('-OR-', $tx['document_no']);
+
+        $this->assertDatabaseHas('owner_agreement_installments', [
+            'id' => $byCategory['rent']['id'],
+            'status' => 'paid',
+            'paid_amount' => '1000.00',
+        ]);
+        $this->assertDatabaseHas('owner_agreement_installments', [
+            'id' => $byCategory['office_charges']['id'],
+            'status' => 'pending',
+            'paid_amount' => '0.00',
+        ]);
+        $this->assertDatabaseCount('account_transaction_allocations', 1);
+        $this->assertDatabaseHas('account_transaction_allocations', [
+            'account_transaction_id' => $tx['id'],
+            'owner_agreement_installment_id' => $byCategory['rent']['id'],
+            'amount' => '1000.00',
+        ]);
+    }
+
+    public function test_voiding_flipped_direction_installment_payment_restores_pending_status(): void
+    {
+        $owner = $this->branchRequest()->postJson('/api/v1/owner-agreements', [
+            'owner_customer_id' => $this->customerA,
+            'property_ids' => [$this->propertyId],
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-12-31',
+            'total_amount' => '12000.00',
+            'currency_code' => 'AED',
+            'payment_count' => 1,
+            'payment_mode' => 'cash',
+            'installments' => [
+                [
+                    'installment_no' => 1,
+                    'due_date' => '2026-01-01',
+                    'amount' => '12000.00',
+                    'category' => 'rent',
+                    'particulars' => 'Owner Rent 1',
+                    'payment_mode' => 'cash',
+                ],
+                [
+                    'installment_no' => 2,
+                    'due_date' => '2026-01-05',
+                    'amount' => '350.00',
+                    'category' => 'office_charges',
+                    'particulars' => 'Owner office fee',
+                    'payment_mode' => 'cash',
+                ],
+            ],
+        ])->assertCreated()->json('data');
+
+        $this->approveAgreement('owner', $owner['id']);
+
+        $tenant = $this->branchRequest()->postJson('/api/v1/tenant-agreements', [
+            'tenant_customer_id' => $this->tenantId,
+            'properties' => [[
+                'property_id' => $this->propertyId,
+                'source_owner_agreement_id' => $owner['id'],
+            ]],
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-12-31',
+            'total_amount' => '24000.00',
+            'currency_code' => 'AED',
+            'payment_count' => 1,
+            'payment_mode' => 'cash',
+            'installments' => [
+                [
+                    'installment_no' => 1,
+                    'due_date' => '2026-01-01',
+                    'amount' => '24000.00',
+                    'category' => 'rent',
+                    'particulars' => 'Tenant Rent 1',
+                    'payment_mode' => 'cash',
+                ],
+                [
+                    'installment_no' => 2,
+                    'due_date' => '2026-01-05',
+                    'amount' => '450.00',
+                    'category' => 'sewage_charges',
+                    'particulars' => 'Tenant sewage charge',
+                    'payment_mode' => 'cash',
+                ],
+            ],
+        ])->assertCreated()->json('data');
+
+        $this->approveAgreement('tenant', $tenant['id']);
+
+        $ownerOfficeId = collect($owner['installments'])->firstWhere('category', 'office_charges')['id'];
+        $tenantSewageId = collect($tenant['installments'])->firstWhere('category', 'sewage_charges')['id'];
+
+        $ownerOfficeTx = $this->branchRequest()->postJson('/api/v1/owner-agreements/'.$owner['id'].'/payments', [
+            'installment_id' => $ownerOfficeId,
+            'amount' => '350.00',
+            'payment_mode' => 'cash',
+            'payment_date' => '2026-01-05',
+        ])->assertCreated()
+            ->assertJsonPath('data.direction', 'inward')
+            ->json('data');
+
+        $tenantSewageTx = $this->branchRequest()->postJson('/api/v1/tenant-agreements/'.$tenant['id'].'/payments', [
+            'installment_id' => $tenantSewageId,
+            'amount' => '450.00',
+            'payment_mode' => 'cash',
+            'payment_date' => '2026-01-05',
+        ])->assertCreated()
+            ->assertJsonPath('data.direction', 'outward')
+            ->json('data');
+
+        $this->branchRequest()->postJson('/api/v1/accounts/transactions/'.$ownerOfficeTx['id'].'/void', [
+            'reason' => 'Reversed duplicate office fee',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'void');
+
+        $this->branchRequest()->postJson('/api/v1/accounts/transactions/'.$tenantSewageTx['id'].'/void', [
+            'reason' => 'Reversed duplicate sewage charge',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'void');
+
+        $this->assertDatabaseHas('account_transactions', [
+            'id' => $ownerOfficeTx['id'],
+            'status' => 'void',
+        ]);
+        $this->assertDatabaseHas('owner_agreement_installments', [
+            'id' => $ownerOfficeId,
+            'status' => 'pending',
+            'paid_amount' => '0.00',
+        ]);
+
+        $this->assertDatabaseHas('account_transactions', [
+            'id' => $tenantSewageTx['id'],
+            'status' => 'void',
+        ]);
+        $this->assertDatabaseHas('tenant_agreement_installments', [
+            'id' => $tenantSewageId,
+            'status' => 'pending',
+            'paid_amount' => '0.00',
+        ]);
+    }
+
     public function test_additional_payment_lines_enforce_authoritative_direction_on_create_and_post(): void
     {
         $owner = $this->createOwner();

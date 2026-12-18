@@ -19,8 +19,7 @@ class AgreementAdditionalPayment extends Model
     public function accountTransaction()
     {
         return $this->hasOne(AccountTransaction::class, 'source_id')
-            ->where('branch_id', $this->branch_id)
-            ->where('status', 'posted')
+            ->whereIn('status', ['posted', 'void'])
             ->whereIn('source_type', ['owner_agreement_additional_payment', 'tenant_agreement_additional_payment'])
             ->latest('id');
     }

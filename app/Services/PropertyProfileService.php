@@ -7,6 +7,7 @@ use App\Models\OwnerAgreement;
 use App\Models\Property;
 use App\Models\TenantAgreement;
 use App\Models\WorkOrder;
+use App\Support\AgreementPaymentDirection;
 
 class PropertyProfileService
 {
@@ -76,8 +77,7 @@ class PropertyProfileService
 
     private function paymentLines($agreement, string $type): array
     {
-        $direction = $type === 'owner' ? 'outward' : 'inward';
-        $scheduled = $agreement->installments->map(function ($line) use ($direction) {
+        $scheduled = $agreement->installments->map(function ($line) use ($type) {
             $transaction = $line->allocations->map->transaction
                 ->filter(fn ($transaction) => $transaction && $transaction->status?->value === 'posted')
                 ->sortByDesc('id')->first();
@@ -91,7 +91,7 @@ class PropertyProfileService
                 'amount' => $line->amount,
                 'paid_amount' => $line->paid_amount,
                 'balance' => number_format((float) $line->amount - (float) $line->paid_amount, 2, '.', ''),
-                'direction' => $direction,
+                'direction' => AgreementPaymentDirection::resolve($type, $line->category),
                 'payment_mode' => $line->payment_mode,
                 'status' => $line->status,
                 'receipt' => $this->receipt($transaction),

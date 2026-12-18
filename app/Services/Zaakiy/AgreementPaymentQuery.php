@@ -14,7 +14,6 @@ final class AgreementPaymentQuery
         $agreementForeign = $kind.'_agreement_id';
         $allocationForeign = $kind.'_agreement_installment_id';
         $sourceType = $kind.'_agreement_additional_payment';
-        $direction = $owner ? 'outward' : 'inward';
 
         return DB::table('account_transactions as transactions')
             ->leftJoin('account_transaction_allocations as allocations', function ($join) use ($branchId): void {
@@ -27,7 +26,6 @@ final class AgreementPaymentQuery
                 $join->on('additional.id', '=', 'transactions.source_id')->where('transactions.source_type', $sourceType)->where('additional.branch_id', $branchId);
             })
             ->where('transactions.branch_id', $branchId)
-            ->where('transactions.direction', $direction)
             ->where('transactions.status', 'posted')
             ->where(function ($query) use ($agreementIds, $agreementForeign, $sourceType): void {
                 $query->whereIn('installments.'.$agreementForeign, $agreementIds)
