@@ -85,8 +85,9 @@ class CustomerController extends Controller
         $this->applyPhoneNumbers($data);
         $this->applyRepresentative($data, $roles);
         $actor = $request->user();
+        $verificationReserved = false;
         try {
-            $customer = DB::transaction(function () use ($data, $roles, $branchContext, $identityVerificationToken, $verification, $actor, $numbers): Customer {
+            $customer = DB::transaction(function () use ($data, $roles, $branchContext, $identityVerificationToken, $verification, $actor, $numbers, &$verificationReserved): Customer {
                 $data['customer_code'] ??= $numbers->next($branchContext->branch(), in_array('owner', $roles, true) ? 'OWNER_CUSTOMER' : (in_array('vendor', $roles, true) ? 'VENDOR_CUSTOMER' : 'TENANT_CUSTOMER'), (int) now()->format('Y'));
                 $customer = new Customer($data);
                 $customer->forceFill([
@@ -95,6 +96,7 @@ class CustomerController extends Controller
                 ])->save();
                 if ($identityVerificationToken) {
                     $verification->assertValid($identityVerificationToken, $customer->identity_no, $actor, $branchContext->id(), $customer->customer_type);
+                    $verificationReserved = true;
                     $customer->forceFill(['identity_verified_at' => now()])->save();
                 }
                 $this->syncRoles($customer, $roles, $branchContext->id());
@@ -103,7 +105,9 @@ class CustomerController extends Controller
                 return $customer;
             });
         } catch (Throwable $exception) {
-            $verification->release($identityVerificationToken);
+            if ($verificationReserved) {
+                $verification->release($identityVerificationToken);
+            }
             throw $exception;
         }
 

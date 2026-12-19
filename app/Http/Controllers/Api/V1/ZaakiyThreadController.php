@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Zaakiy\ZaakiyFeedbackRequest;
+use App\Models\ZaakiyActionProposal;
 use App\Models\ZaakiyMessage;
 use App\Models\ZaakiyThread;
 use App\Services\Zaakiy\VoiceText;
+use App\Services\Zaakiy\ZaakiyThreadAccess;
 use App\Support\Branch\BranchContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,15 +16,18 @@ use Illuminate\Http\Response;
 
 class ZaakiyThreadController extends Controller
 {
-    public function index(Request $request, BranchContext $context): JsonResponse
+    public function index(Request $request, BranchContext $context, ZaakiyThreadAccess $access): JsonResponse
     {
+        $permissions = $access->permissions($request->user(), $context->id());
         $threads = ZaakiyThread::query()
             ->forBranch($context->id())
             ->where('user_id', $request->user()->id)
             ->orderByDesc('last_message_at')
             ->orderByDesc('id')
-            ->limit(30)
-            ->get(['id', 'uuid', 'title', 'last_message_at', 'created_at']);
+            ->cursor()
+            ->filter(fn (ZaakiyThread $thread): bool => $access->canRead($thread, $permissions))
+            ->take(30)
+            ->values();
 
         return response()->json([
             'data' => $threads->map(fn (ZaakiyThread $thread): array => [
@@ -34,9 +39,10 @@ class ZaakiyThreadController extends Controller
         ]);
     }
 
-    public function show(Request $request, ZaakiyThread $thread, BranchContext $context): JsonResponse
+    public function show(Request $request, ZaakiyThread $thread, BranchContext $context, ZaakiyThreadAccess $access): JsonResponse
     {
         abort_unless((int) $thread->branch_id === $context->id() && (int) $thread->user_id === (int) $request->user()->id, 404);
+        abort_unless($access->canRead($thread, $access->permissions($request->user(), $context->id())), 403, 'Permissions changed. Start a new conversation.');
 
         $before = $request->validate(['before' => ['sometimes', 'integer', 'min:1']])['before'] ?? null;
         $page = $thread->messages()
@@ -46,14 +52,38 @@ class ZaakiyThreadController extends Controller
             ->limit(101)
             ->get();
         $hasOlderMessages = $page->count() > 100;
-        $messages = $page->take(100)->reverse()->values()->map(fn (ZaakiyMessage $message): array => [
+        $messagesPage = $page->take(100)->reverse()->values();
+        $proposals = ZaakiyActionProposal::query()
+            ->forBranch($context->id())
+            ->where('user_id', $request->user()->id)
+            ->whereIn('message_id', $messagesPage->pluck('id'))
+            ->get()
+            ->keyBy('uuid');
+
+        $messages = $messagesPage->map(fn (ZaakiyMessage $message): array => [
             'id' => $message->id,
             'role' => $message->role,
             'text' => $message->content,
             'voice_text' => $message->role === 'model'
                 ? ($message->voice_text ?? VoiceText::fallback($message->content))
                 : null,
-            'blocks' => $message->blocks_json ?? [],
+            'blocks' => array_map(static function (array $block) use ($proposals): array {
+                if (($block['event'] ?? null) !== 'action_proposal' || ! is_array($block['data'] ?? null)) {
+                    return $block;
+                }
+
+                $proposal = $proposals->get($block['data']['proposal_id'] ?? '');
+                if ($proposal === null) {
+                    // A missing proposal must never be presented as executable.
+                    $block['data']['status'] = 'expired';
+                } else {
+                    $block['data']['status'] = $proposal->status === 'pending' && $proposal->expires_at->isPast()
+                        ? 'expired'
+                        : $proposal->status;
+                }
+
+                return $block;
+            }, $message->blocks_json ?? []),
             'actions' => $message->navigation_json ?? [],
             'feedback' => $message->feedback,
             'created_at' => $message->created_at?->toIso8601String(),
@@ -79,7 +109,7 @@ class ZaakiyThreadController extends Controller
         return response()->noContent();
     }
 
-    public function feedback(ZaakiyFeedbackRequest $request, int $message, BranchContext $context): JsonResponse
+    public function feedback(ZaakiyFeedbackRequest $request, int $message, BranchContext $context, ZaakiyThreadAccess $access): JsonResponse
     {
         $record = ZaakiyMessage::query()
             ->forBranch($context->id())
@@ -88,6 +118,8 @@ class ZaakiyThreadController extends Controller
                 ->where('branch_id', $context->id())
                 ->where('user_id', $request->user()->id))
             ->findOrFail($message);
+
+        abort_unless($access->canRead($record->thread, $access->permissions($request->user(), $context->id())), 403);
 
         $record->fill([
             'feedback' => $request->validated('feedback'),
