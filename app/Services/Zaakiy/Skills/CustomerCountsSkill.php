@@ -35,8 +35,7 @@ final class CustomerCountsSkill implements ZaakiyReadSkill
             ->where('branch_id', $branchId)
             ->whereNull('deleted_at');
 
-        $total = (clone $customers)->count();
-        $active = (clone $customers)->where('status', 'active')->count();
+        $counts = $customers->selectRaw("COUNT(*) as total, COUNT(CASE WHEN status = 'active' THEN 1 END) as active")->first();
         $roles = DB::table('customer_role_assignments as roles')
             ->join('customers', function ($join) use ($branchId): void {
                 $join->on('customers.id', '=', 'roles.customer_id')
@@ -58,8 +57,8 @@ final class CustomerCountsSkill implements ZaakiyReadSkill
         }
 
         return [
-            'total_customers' => (int) $total,
-            'active_customers' => (int) $active,
+            'total_customers' => (int) $counts->total,
+            'active_customers' => (int) $counts->active,
             ...$roleCounts,
         ];
     }

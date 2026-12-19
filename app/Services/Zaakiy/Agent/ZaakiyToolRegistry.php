@@ -116,11 +116,14 @@ class ZaakiyToolRegistry
         return $this->tools[$name] ?? null;
     }
 
-    /** @return array<int, array<string, mixed>> */
-    public function declarationsFor(User $user, int $branchId): array
+    /**
+     * @param  array<int, string>|null  $permissions
+     * @return array<int, array<string, mixed>>
+     */
+    public function declarationsFor(User $user, int $branchId, ?array $permissions = null): array
     {
         $declarations = [];
-        $permissions = $this->access->permissions($user, $branchId);
+        $permissions ??= $this->access->permissions($user, $branchId);
         foreach ($this->tools as $tool) {
             if (! $this->isAuthorized($tool, $user, $branchId, $permissions)) {
                 continue;
