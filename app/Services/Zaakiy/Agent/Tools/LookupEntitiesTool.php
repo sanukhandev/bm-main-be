@@ -75,7 +75,7 @@ final class LookupEntitiesTool implements ZaakiyAgentTool
         $like = SqlLike::contains($query);
         $candidates = [];
 
-        if (in_array($type, ['all', 'tenant', 'owner', 'vendor'], true)) {
+        if (in_array($type, ['all', 'tenant', 'owner', 'vendor'], true) && $user->hasPermission('customers.manage', $branchId)) {
             $roles = $type === 'all' ? ['tenant', 'owner', 'vendor'] : [$type];
             $rows = DB::table('customers')
                 ->join('customer_role_assignments', function ($join) use ($branchId): void {

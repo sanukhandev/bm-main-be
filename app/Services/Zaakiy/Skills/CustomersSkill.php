@@ -17,6 +17,10 @@ class CustomersSkill implements ZaakiySkill
 
     public function run(string $message, User $user, BranchContext $branch): array
     {
+        if (! $user->hasPermission('customers.manage', $branch->id())) {
+            return ['skill' => 'customers', 'data' => ['error' => 'Customer access requires customers.manage permission.']];
+        }
+
         $branchId = $branch->branch()->id;
         $route = match (true) {
             preg_match('/tenant/i', $message) === 1 => ['label' => 'Open Tenants', 'url' => '/app/customers/tenants'],

@@ -10,6 +10,7 @@ use App\Models\ZaakiyToolRun;
 use App\Services\Zaakiy\SensitiveDataFilter;
 use App\Services\Zaakiy\VoiceText;
 use App\Services\Zaakiy\ZaakiyPresentationBuilder;
+use App\Services\Zaakiy\ZaakiyThreadAccess;
 use App\Support\Branch\BranchContext;
 use Illuminate\Support\Str;
 
@@ -20,6 +21,7 @@ class ZaakiyAgentLoop
         private readonly ZaakiyToolRegistry $registry,
         private readonly ZaakiyPresentationBuilder $presentation,
         private readonly SensitiveDataFilter $filter,
+        private readonly ZaakiyThreadAccess $threadAccess,
     ) {}
 
     public function resolveThread(?string $threadUuid, User $user, BranchContext $branch): ?ZaakiyThread
@@ -28,11 +30,15 @@ class ZaakiyAgentLoop
             return null;
         }
 
-        return ZaakiyThread::query()
+        $thread = ZaakiyThread::query()
             ->forBranch($branch->id())
             ->where('user_id', $user->id)
             ->where('uuid', $threadUuid)
             ->firstOrFail();
+
+        abort_unless($this->threadAccess->canRead($thread, $this->threadAccess->permissions($user, $branch->id())), 403, 'Permissions changed. Start a new conversation.');
+
+        return $thread;
     }
 
     /**
@@ -52,6 +58,11 @@ class ZaakiyAgentLoop
         $resolvedThread = $thread instanceof ZaakiyThread
             ? $thread
             : $this->resolveThread($thread, $user, $branch);
+        $permissions = $this->threadAccess->permissions($user, $branch->id());
+        if ($resolvedThread !== null) {
+            abort_unless($this->threadAccess->canRead($resolvedThread, $permissions), 403, 'Permissions changed. Start a new conversation.');
+            $resolvedThread->forceFill(['access_permissions' => $permissions])->save();
+        }
         $isNewThread = $resolvedThread === null;
         if ($resolvedThread === null) {
             $resolvedThread = new ZaakiyThread;
@@ -59,6 +70,7 @@ class ZaakiyAgentLoop
                 'uuid' => (string) Str::uuid(),
                 'branch_id' => $branch->id(),
                 'user_id' => $user->id,
+                'access_permissions' => $permissions,
                 'title' => Str::limit(trim($message), 80, '') ?: 'New conversation',
                 'last_message_at' => now(),
             ])->save();

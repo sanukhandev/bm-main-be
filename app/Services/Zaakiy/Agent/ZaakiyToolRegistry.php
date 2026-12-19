@@ -28,6 +28,7 @@ use App\Services\Zaakiy\Skills\Property360Skill;
 use App\Services\Zaakiy\Skills\RenewalIntelligenceSkill;
 use App\Services\Zaakiy\Skills\Tenant360Skill;
 use App\Services\Zaakiy\Skills\VacancyAnalysisSkill;
+use App\Services\Zaakiy\ZaakiyThreadAccess;
 use App\Support\Branch\BranchContext;
 use App\Support\IdentityNumber;
 
@@ -38,6 +39,7 @@ class ZaakiyToolRegistry
 
     public function __construct(
         private readonly SensitiveDataFilter $filter,
+        private readonly ZaakiyThreadAccess $access,
         LookupEntitiesTool $lookupEntities,
         Property360Skill $property360,
         Tenant360Skill $tenant360,
@@ -65,10 +67,10 @@ class ZaakiyToolRegistry
         foreach ([
             $lookupEntities,
             new Entity360ReadTool('get_property_360', 'Loading property 360 profile...', 'Get complete branch-scoped property details including owner, current lease, occupancy, and open maintenance work orders.', 'property_360', 'property_id', 'property', $property360),
-            new Entity360ReadTool('get_tenant_360', 'Loading tenant 360 profile...', 'Get complete tenant profile including active leases, rented properties, receivables (if accounts.view), and open work orders.', 'tenant_360', 'tenant_id', 'tenant', $tenant360),
-            new Entity360ReadTool('get_owner_360', 'Loading owner 360 profile...', 'Get complete owner profile including owned properties, occupancy, active owner agreements, and payables (if accounts.view).', 'owner_360', 'owner_id', 'owner', $owner360),
+            new Entity360ReadTool('get_tenant_360', 'Loading tenant 360 profile...', 'Get complete tenant profile including active leases, rented properties, receivables (if accounts.view), and open work orders.', 'tenant_360', 'tenant_id', 'tenant', $tenant360, requiredPermissions: ['customers.manage']),
+            new Entity360ReadTool('get_owner_360', 'Loading owner 360 profile...', 'Get complete owner profile including owned properties, occupancy, active owner agreements, and payables (if accounts.view).', 'owner_360', 'owner_id', 'owner', $owner360, requiredPermissions: ['customers.manage']),
             new Entity360ReadTool('get_agreement_360', 'Loading agreement 360 details...', 'Get complete details of an owner or tenant agreement including linked properties, schedule status, and financials (if accounts.view).', 'agreement_360', 'agreement_id', 'agreement', $agreement360, true),
-            new AnalyticsReadTool('get_customer_counts', 'Counting branch customers...', 'Get verified distinct customer counts for the active branch. Always use for questions asking how many customers, owners, tenants, or vendors there are. Returns the all-status total plus owner, tenant, and vendor role breakdowns. A customer can have multiple roles, so role counts may overlap and must not be added to calculate the total.', 'customers', 'customer_count', $customerCounts),
+            new AnalyticsReadTool('get_customer_counts', 'Counting branch customers...', 'Get verified distinct customer counts for the active branch. Always use for questions asking how many customers, owners, tenants, or vendors there are. Returns the all-status total plus owner, tenant, and vendor role breakdowns. A customer can have multiple roles, so role counts may overlap and must not be added to calculate the total.', 'customers', 'customer_count', $customerCounts, ['customers.manage']),
             new AnalyticsReadTool('get_collections_health', 'Analyzing tenant collections...', 'Analyze inward rent collections, outstanding/overdue receivables, upcoming installments, and pending/bounced cheques.', 'collections_health', 'collections_summary', $collectionsHealth, ['accounts.view'], ['collections_health', 'collections_summary', 'outstanding_receivables', 'overdue_receivables', 'upcoming_collections', 'collection_cheques']),
             new AnalyticsReadTool('get_vacancy_analysis', 'Analyzing occupancy and vacancy...', 'Analyze property occupancy rate, vacant units, upcoming vacancies, and vacant units with maintenance issues.', 'vacancy_analysis', 'vacancy_analysis', $vacancyAnalysis, [], ['vacancy_analysis', 'occupancy_summary', 'vacant_properties', 'property_availability', 'upcoming_vacancy'], [
                 'property_type' => ['type' => 'STRING', 'enum' => $propertyTypes],
@@ -118,8 +120,9 @@ class ZaakiyToolRegistry
     public function declarationsFor(User $user, int $branchId): array
     {
         $declarations = [];
+        $permissions = $this->access->permissions($user, $branchId);
         foreach ($this->tools as $tool) {
-            if (! $this->isAuthorized($tool, $user, $branchId)) {
+            if (! $this->isAuthorized($tool, $user, $branchId, $permissions)) {
                 continue;
             }
             $declarations[] = $tool->declaration();
@@ -157,15 +160,12 @@ class ZaakiyToolRegistry
         );
     }
 
-    private function isAuthorized(ZaakiyAgentTool $tool, User $user, int $branchId): bool
+    /** @param array<int, string>|null $permissions */
+    private function isAuthorized(ZaakiyAgentTool $tool, User $user, int $branchId, ?array $permissions = null): bool
     {
-        foreach ($tool->requiredPermissions() as $permission) {
-            if (! $user->hasPermission($permission, $branchId)) {
-                return false;
-            }
-        }
+        $permissions ??= $this->access->permissions($user, $branchId);
 
-        return true;
+        return in_array('*', $permissions, true) || array_diff($tool->requiredPermissions(), $permissions) === [];
     }
 
     /**
