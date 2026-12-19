@@ -37,15 +37,18 @@ final class Owner360Skill implements ZaakiyReadSkill
         $branchId = $context->branchId();
         $today = $this->occupancy->today($context->branch);
         $financial = $context->can('accounts.view');
-        $properties = Property::query()->forBranch($branchId)->where('owner_customer_id', $owner->id)->latest('id')->get();
-        $propertyIds = $properties->pluck('id')->all();
-        $occupancies = $this->occupancy->currentByProperty($branchId, $today)->whereIn('links.property_id', $propertyIds)->get()->keyBy('property_id');
-        $roomTotals = $this->occupancy->roomTotals($branchId)->whereIn('property_id', $propertyIds)->get()->keyBy('property_id');
+        $propertyQuery = Property::query()->forBranch($branchId)->where('owner_customer_id', $owner->id);
+        $propertyIds = (clone $propertyQuery)->pluck('id');
+        $properties = (clone $propertyQuery)->latest('id')->limit(10)->get();
+        $occupancies = $this->occupancy->currentByProperty($branchId, $today)->whereIn('links.property_id', $propertyIds->all())->get()->keyBy('property_id');
+        $roomTotals = $this->occupancy->roomTotals($branchId)->whereIn('property_id', $propertyIds->all())->get()->keyBy('property_id');
         $agreements = OwnerAgreement::query()->forBranch($branchId)->where('owner_customer_id', $owner->id)
             ->whereNotIn('status', ['draft', 'cancelled', 'terminated'])->with('properties')->latest('id')->limit(5)->get();
-        $activeAgreements = $agreements->filter(fn (OwnerAgreement $agreement): bool => in_array($agreement->status, self::ACTIVE_STATUSES, true)
-            && $agreement->start_date?->toDateString() <= $today
-            && $agreement->end_date?->toDateString() >= $today)->values();
+        $activeQuery = OwnerAgreement::query()->forBranch($branchId)->where('owner_customer_id', $owner->id)
+            ->whereIn('status', self::ACTIVE_STATUSES)->whereDate('start_date', '<=', $today)->whereDate('end_date', '>=', $today);
+        $activeCount = (clone $activeQuery)->count();
+        $nearestExpiry = (clone $activeQuery)->min('end_date');
+        $activeAgreements = (clone $activeQuery)->with('properties')->orderBy('end_date')->limit(5)->get();
         $agreementIds = OwnerAgreement::query()->forBranch($branchId)->where('owner_customer_id', $owner->id)
             ->whereNotIn('status', ['draft', 'cancelled', 'terminated'])->pluck('id')->all();
 
@@ -73,20 +76,20 @@ final class Owner360Skill implements ZaakiyReadSkill
             $sources[] = $this->source('owner_agreement', $agreement->id, $agreement->agreement_no);
         }
 
-        $openWorkOrders = DB::table('work_orders')->where('branch_id', $branchId)->whereIn('property_id', $propertyIds)->whereNotIn('status', ['completed', 'cancelled']);
+        $openWorkOrders = DB::table('work_orders')->where('branch_id', $branchId)->whereIn('property_id', $propertyIds->all())->whereNotIn('status', ['completed', 'cancelled']);
         $metrics = [
-            'property_count' => $properties->count(),
-            'occupied_property_count' => $properties->filter(fn (Property $property): bool => ($occupancies[$property->id]->whole_unit_count ?? 0) > 0 || (int) ($occupancies[$property->id]->occupied_room_count ?? 0) >= (int) ($roomTotals[$property->id]->total_room_count ?? 0) && (int) ($roomTotals[$property->id]->total_room_count ?? 0) > 0)->count(),
-            'partially_occupied_property_count' => $properties->filter(fn (Property $property): bool => (int) ($occupancies[$property->id]->occupied_room_count ?? 0) > 0 && (int) ($occupancies[$property->id]->occupied_room_count ?? 0) < (int) ($roomTotals[$property->id]->total_room_count ?? 0) && (int) ($occupancies[$property->id]->whole_unit_count ?? 0) === 0)->count(),
-            'vacant_property_count' => $properties->filter(fn (Property $property): bool => ! $occupancies->has($property->id))->count(),
-            'active_owner_agreement_count' => $activeAgreements->count(),
+            'property_count' => $propertyIds->count(),
+            'occupied_property_count' => $propertyIds->filter(fn ($propertyId): bool => ($occupancies[$propertyId]->whole_unit_count ?? 0) > 0 || (int) ($occupancies[$propertyId]->occupied_room_count ?? 0) >= (int) ($roomTotals[$propertyId]->total_room_count ?? 0) && (int) ($roomTotals[$propertyId]->total_room_count ?? 0) > 0)->count(),
+            'partially_occupied_property_count' => $propertyIds->filter(fn ($propertyId): bool => (int) ($occupancies[$propertyId]->occupied_room_count ?? 0) > 0 && (int) ($occupancies[$propertyId]->occupied_room_count ?? 0) < (int) ($roomTotals[$propertyId]->total_room_count ?? 0) && (int) ($occupancies[$propertyId]->whole_unit_count ?? 0) === 0)->count(),
+            'vacant_property_count' => $propertyIds->filter(fn ($propertyId): bool => ! $occupancies->has($propertyId))->count(),
+            'active_owner_agreement_count' => $activeCount,
             'open_work_order_count' => (clone $openWorkOrders)->count(),
             'properties_with_open_work_orders' => (clone $openWorkOrders)->distinct('property_id')->count('property_id'),
         ];
-        $nearestExpiry = $activeAgreements->sortBy('end_date')->first()?->end_date;
         if ($nearestExpiry) {
-            $metrics['nearest_owner_agreement_expiry_date'] = $nearestExpiry->format('Y-m-d');
-            $metrics['agreements_expiring_within_30_days'] = $activeAgreements->filter(fn (OwnerAgreement $agreement): bool => $this->daysUntil($agreement->end_date, $today) <= 30)->count();
+            $metrics['nearest_owner_agreement_expiry_date'] = substr((string) $nearestExpiry, 0, 10);
+            $metrics['agreements_expiring_within_30_days'] = (clone $activeQuery)
+                ->whereDate('end_date', '<=', CarbonImmutable::parse($today)->addDays(30)->toDateString())->count();
         }
         if ($financial && $agreementIds !== []) {
             $metrics += $this->financialMetrics($branchId, $agreementIds, $records, $sources);

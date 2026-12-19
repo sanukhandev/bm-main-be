@@ -24,6 +24,7 @@ final class Entity360ReadTool implements ZaakiyAgentTool
         private readonly string $entityType,
         private readonly ZaakiyReadSkill $skill,
         private readonly bool $requiresAgreementType = false,
+        private readonly array $requiredPermissions = [],
     ) {}
 
     public function name(): string
@@ -67,7 +68,7 @@ final class Entity360ReadTool implements ZaakiyAgentTool
 
     public function requiredPermissions(): array
     {
-        return [];
+        return $this->requiredPermissions;
     }
 
     public function isWriteProposal(): bool

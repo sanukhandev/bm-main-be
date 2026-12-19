@@ -17,6 +17,7 @@ class ZaakiyThread extends Model
     {
         return [
             'last_message_at' => 'datetime',
+            'access_permissions' => 'array',
         ];
     }
 

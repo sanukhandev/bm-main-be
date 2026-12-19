@@ -8,6 +8,20 @@ return new class extends Migration
     public function up(): void
     {
         DB::transaction(function (): void {
+            // A normal deployment must never erase business records. This
+            // historical reset is safe only when its target tables are empty.
+            foreach ([
+                'properties', 'owner_agreements', 'tenant_agreements',
+                'agreement_additional_payments', 'owner_agreement_status_history',
+                'tenant_agreement_status_history', 'tenant_agreement_properties',
+                'owner_agreement_properties', 'owner_agreement_installments',
+                'tenant_agreement_installments',
+            ] as $table) {
+                if (DB::table($table)->exists()) {
+                    throw new LogicException('Legacy reset blocked because business records exist. Review and back up the database before any explicit cleanup.');
+                }
+            }
+
             $propertyIds = DB::table('properties')->pluck('id')->all();
             $propertyWorkOrderIds = DB::table('work_orders')->whereIn('property_id', $propertyIds)->pluck('id')->all();
             $workOrderPaymentIds = DB::table('work_order_payments')->whereIn('work_order_id', $propertyWorkOrderIds)->pluck('id')->all();

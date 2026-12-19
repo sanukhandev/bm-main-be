@@ -98,16 +98,18 @@ final class ProposeCustomerDraftTool implements ZaakiyAgentTool
         $card = $this->proposals->create(
             actionType: 'create_customer_draft',
             requiredPermission: 'customers.manage',
-            title: 'Create Customer Draft',
+            title: 'Create Unverified Customer',
             summary: sprintf('Create %s customer "%s" (%s)', $data['customer_type'], $data['display_name'], $rolesLabel),
             payload: $data,
             displayFields: [
+                ['key' => 'status', 'label' => 'Result', 'value' => 'Active customer, identity unverified'],
                 ['key' => 'display_name', 'label' => 'Display Name', 'value' => (string) $data['display_name']],
                 ['key' => 'customer_type', 'label' => 'Type', 'value' => ucfirst((string) $data['customer_type'])],
                 ['key' => 'roles', 'label' => 'Roles', 'value' => $rolesLabel],
                 ['key' => 'phone', 'label' => 'Phone', 'value' => (string) ($data['phone'] ?? '—')],
             ],
             editableFields: [
+                ['key' => 'status', 'label' => 'Result', 'value' => 'Active customer, identity unverified'],
                 ['key' => 'display_name', 'label' => 'Display Name', 'type' => 'text', 'value' => (string) $data['display_name']],
                 ['key' => 'phone', 'label' => 'Phone', 'type' => 'text', 'value' => (string) ($data['phone'] ?? '')],
                 ['key' => 'email', 'label' => 'Email', 'type' => 'text', 'value' => (string) ($data['email'] ?? '')],

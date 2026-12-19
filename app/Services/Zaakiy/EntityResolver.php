@@ -49,6 +49,10 @@ class EntityResolver
     /** @return array<int, Customer> */
     public function resolveOwners(string $message, ZaakiyExecutionContext $context): array
     {
+        if (! $context->can('customers.manage')) {
+            return [];
+        }
+
         $query = Customer::query()->forBranch($context->branchId())->whereNull('customers.deleted_at')
             ->whereExists(fn ($roles) => $roles->selectRaw('1')->from('customer_role_assignments')
                 ->whereColumn('customer_role_assignments.customer_id', 'customers.id')
@@ -87,6 +91,10 @@ class EntityResolver
     /** @return array<int, Customer> */
     public function resolveTenants(string $message, ZaakiyExecutionContext $context): array
     {
+        if (! $context->can('customers.manage')) {
+            return [];
+        }
+
         $query = Customer::query()->forBranch($context->branchId())->whereNull('customers.deleted_at')
             ->whereExists(fn ($roles) => $roles->selectRaw('1')->from('customer_role_assignments')
                 ->whereColumn('customer_role_assignments.customer_id', 'customers.id')
@@ -185,7 +193,7 @@ class EntityResolver
             } elseif (str_starts_with($normalized, 'WO-')) {
                 $match = DB::table('work_orders')->where('branch_id', $context->branchId())->where('work_order_no', $reference)->first(['id', 'work_order_no', 'status']);
                 $type = 'work_order';
-            } elseif (str_starts_with($normalized, 'CUS-')) {
+            } elseif (str_starts_with($normalized, 'CUS-') && $context->can('customers.manage')) {
                 $match = DB::table('customers')->where('branch_id', $context->branchId())->where('customer_code', $reference)->whereNull('deleted_at')->first(['id', 'customer_code', 'display_name']);
                 $type = 'customer';
             }
@@ -210,6 +218,12 @@ class EntityResolver
             $type = $reference['type'] ?? null;
             $id = filter_var($reference['id'] ?? null, FILTER_VALIDATE_INT);
             if (! is_string($type) || ! $id || ! in_array($type, ['customer', 'owner', 'tenant', 'property', 'owner_agreement', 'tenant_agreement', 'payment', 'work_order', 'invoice', 'quotation'], true)) {
+                continue;
+            }
+            if (in_array($type, ['customer', 'owner', 'tenant'], true) && ! $context->can('customers.manage')) {
+                continue;
+            }
+            if (in_array($type, ['payment', 'invoice', 'quotation'], true) && ! $context->can('accounts.view')) {
                 continue;
             }
             $row = match ($type) {
