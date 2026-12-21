@@ -35,6 +35,7 @@ class UpdatePropertyRequest extends FormRequest
             'city' => ['sometimes', 'nullable', 'string', 'max:255'],
             'state_or_emirate' => ['sometimes', 'nullable', 'string', 'max:255'],
             'country_code' => ['sometimes', 'nullable', 'string', 'size:2'],
+            'area_unit' => ['nullable', Rule::in(['sqm', 'sqft'])],
             'area' => ['sometimes', 'nullable', 'numeric', 'min:0'],
             'utilities_paid_by' => ['sometimes', 'nullable', Rule::in(['owner', 'tenant'])],
             'rooms' => ['sometimes', 'array', 'max:500'],

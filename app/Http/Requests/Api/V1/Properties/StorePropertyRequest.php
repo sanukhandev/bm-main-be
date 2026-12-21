@@ -35,6 +35,7 @@ class StorePropertyRequest extends FormRequest
             'city' => ['nullable', 'string', 'max:255'],
             'state_or_emirate' => ['nullable', 'string', 'max:255'],
             'country_code' => ['nullable', 'string', 'size:2'],
+            'area_unit' => ['nullable', Rule::in(['sqm', 'sqft'])],
             'area' => ['nullable', 'numeric', 'min:0'],
             'utilities_paid_by' => ['nullable', Rule::in(['owner', 'tenant'])],
             'rooms' => ['required', 'array', 'min:1', 'max:500'],

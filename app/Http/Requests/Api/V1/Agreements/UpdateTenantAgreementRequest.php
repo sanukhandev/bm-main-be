@@ -38,6 +38,7 @@ class UpdateTenantAgreementRequest extends FormRequest
             'payment_count' => ['sometimes', 'required', 'integer', 'min:1'],
             'payment_frequency' => ['sometimes', 'nullable', 'string', 'max:30'],
             'payment_mode' => ['sometimes', 'required', 'in:cash,cheque,bank_transfer'],
+            ...\App\Support\AgreementSheetFields::rules(),
             'utilities_paid_by' => ['sometimes', 'nullable', Rule::in(['owner', 'tenant'])],
             'purpose' => ['sometimes', 'nullable', Rule::in(AgreementPurpose::values())],
             'furniture_provided' => ['sometimes', 'nullable', 'string', 'max:5000'],

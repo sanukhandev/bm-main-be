@@ -34,6 +34,7 @@ class StoreOwnerAgreementRequest extends FormRequest
             'payment_count' => ['required', 'integer', 'min:1'],
             'payment_frequency' => ['nullable', 'string', 'max:30'],
             'payment_mode' => ['required', 'in:cash,cheque,bank_transfer'],
+            ...\App\Support\AgreementSheetFields::rules(),
             'utilities_paid_by' => ['nullable', Rule::in(['owner', 'tenant'])],
             'purpose' => ['nullable', Rule::in(AgreementPurpose::values())],
             'furniture_provided' => ['nullable', 'string', 'max:5000'],
