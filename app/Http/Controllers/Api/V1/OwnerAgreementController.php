@@ -26,7 +26,7 @@ class OwnerAgreementController extends Controller
     {
         Gate::authorize('viewAny', OwnerAgreement::class);
         $filters = $request->validated();
-        $query = OwnerAgreement::query()->forBranch($branchContext->id())->with(['owner', 'properties.rooms']);
+        $query = OwnerAgreement::query()->forBranch($branchContext->id())->with(['owner', 'properties.rooms', 'submittedBy']);
         $this->applyFilters($query, $filters, 'owner_customer_id');
 
         return OwnerAgreementResource::collection($query->paginate($filters['per_page'] ?? 25));

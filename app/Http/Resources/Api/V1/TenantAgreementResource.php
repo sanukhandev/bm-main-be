@@ -20,6 +20,7 @@ class TenantAgreementResource extends JsonResource
             'file_no' => $this->file_no,
             'tenant_customer_id' => $this->tenant_customer_id,
             'tenant' => new CustomerResource($this->whenLoaded('tenant')),
+            'submitted_by' => new UserResource($this->whenLoaded('submittedBy')),
             'properties' => $this->whenLoaded('properties', fn () => $this->properties->map(fn ($property) => [
                 'property_id' => $property->id,
                 'source_owner_agreement_id' => $property->pivot->source_owner_agreement_id,
@@ -104,7 +105,9 @@ class TenantAgreementResource extends JsonResource
 
     private function printableComplete(): bool
     {
-        return filled($this->agreement_no) && filled($this->start_date) && filled($this->end_date) && $this->properties->isNotEmpty() && filled($this->tenant?->display_name);
+        return filled($this->agreement_no) && filled($this->start_date) && filled($this->end_date)
+            && filled($this->total_amount) && filled($this->payment_count) && filled($this->payment_mode)
+            && $this->properties->isNotEmpty() && filled($this->tenant?->display_name);
     }
 
     private function receiptFor($allocations, string $status): ?array

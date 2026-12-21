@@ -28,7 +28,7 @@ class TenantAgreementController extends Controller
     {
         Gate::authorize('viewAny', TenantAgreement::class);
         $filters = $request->validated();
-        $query = TenantAgreement::query()->forBranch($branchContext->id())->with(['tenant', 'properties.rooms', 'leasedRooms']);
+        $query = TenantAgreement::query()->forBranch($branchContext->id())->with(['tenant', 'properties.rooms', 'leasedRooms', 'submittedBy']);
         $this->applyFilters($query, $filters);
 
         return TenantAgreementResource::collection($query->paginate($filters['per_page'] ?? 25));

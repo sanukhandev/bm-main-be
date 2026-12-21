@@ -61,6 +61,11 @@ class OwnerAgreement extends Model
         return $this->belongsTo(Customer::class, 'owner_customer_id');
     }
 
+    public function submittedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'submitted_by_user_id');
+    }
+
     public function properties(): BelongsToMany
     {
         return $this->belongsToMany(Property::class, 'owner_agreement_properties')

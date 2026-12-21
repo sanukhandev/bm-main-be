@@ -20,6 +20,7 @@ class OwnerAgreementResource extends JsonResource
             'file_no' => $this->file_no,
             'owner_customer_id' => $this->owner_customer_id,
             'owner' => new CustomerResource($this->whenLoaded('owner')),
+            'submitted_by' => new UserResource($this->whenLoaded('submittedBy')),
             'properties' => PropertyResource::collection($this->whenLoaded('properties')),
             'installments' => $this->when($financial, fn () => $this->whenLoaded('installments', function () {
                 $rows = $this->installments->map(function ($installment) {
@@ -99,7 +100,9 @@ class OwnerAgreementResource extends JsonResource
 
     private function printableComplete(): bool
     {
-        return filled($this->agreement_no) && filled($this->start_date) && filled($this->end_date) && $this->properties->isNotEmpty() && filled($this->owner?->display_name);
+        return filled($this->agreement_no) && filled($this->start_date) && filled($this->end_date)
+            && filled($this->total_amount) && filled($this->payment_count) && filled($this->payment_mode)
+            && $this->properties->isNotEmpty() && filled($this->owner?->display_name);
     }
 
     private function receiptFor($allocations, string $status): ?array
