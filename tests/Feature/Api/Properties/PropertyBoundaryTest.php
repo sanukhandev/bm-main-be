@@ -237,4 +237,31 @@ class PropertyBoundaryTest extends TestCase
             'utilities_paid_by' => 'shared',
         ])->assertUnprocessable()->assertJsonPath('code', 'VALIDATION_ERROR');
     }
+    public function test_room_land_and_villa_unit_types_can_be_created_and_updated(): void
+    {
+        $property = $this->branchRequest()->postJson('/api/v1/properties', [
+            'owner_customer_id' => $this->customerA,
+            'property_type' => 'building',
+            'building_name' => 'Unit Type Tower',
+            'rooms' => [
+                ['room_number' => 'R1', 'unit_type' => 'room'],
+                ['room_number' => 'L1', 'unit_type' => 'land'],
+                ['room_number' => 'V1', 'unit_type' => 'villa'],
+            ],
+        ])->assertCreated()->json('data');
+
+        $this->assertEqualsCanonicalizing(['room', 'land', 'villa'], array_column($property['rooms'], 'unit_type'));
+        $this->branchRequest()->patchJson('/api/v1/properties/'.$property['id'], [
+            'rooms' => [
+                ['room_number' => 'R1', 'unit_type' => 'villa'],
+                ['room_number' => 'L1', 'unit_type' => 'land'],
+                ['room_number' => 'V1', 'unit_type' => 'room'],
+            ],
+        ])->assertOk();
+        $this->assertDatabaseHas('property_rooms', ['property_id' => $property['id'], 'room_number' => 'R1', 'unit_type' => 'villa']);
+        $this->branchRequest()->patchJson('/api/v1/properties/'.$property['id'], [
+            'rooms' => [['room_number' => 'R1', 'unit_type' => 'invalid']],
+        ])->assertUnprocessable()->assertJsonValidationErrors(['rooms.0.unit_type']);
+    }
+
 }
