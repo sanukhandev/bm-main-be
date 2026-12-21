@@ -74,6 +74,7 @@ class OwnerAgreementResource extends JsonResource
             'notes' => $this->notes,
             'status' => $this->status,
             'available_actions' => app(AgreementLifecycleService::class)->availableActions('owner', $this->resource, (int) $this->branch_id),
+            'printable_complete' => $this->printableComplete(),
             'renewed_from_agreement_id' => $this->renewed_from_agreement_id,
             'submitted_at' => $this->submitted_at?->toIso8601String(),
             'approved_at' => $this->approved_at?->toIso8601String(),
@@ -94,6 +95,11 @@ class OwnerAgreementResource extends JsonResource
     private function reference(?string $category, ?string $particulars, ?string $direction): string
     {
         return implode('/', [$this->owner?->customer_code ?? 'CUSTOMER', $this->agreement_no, strtoupper($direction ?: 'outward'), strtoupper($category ?: 'rent'), $particulars ?: '[particulars unavailable]']);
+    }
+
+    private function printableComplete(): bool
+    {
+        return filled($this->agreement_no) && filled($this->start_date) && filled($this->end_date) && $this->properties->isNotEmpty() && filled($this->owner?->display_name);
     }
 
     private function receiptFor($allocations, string $status): ?array

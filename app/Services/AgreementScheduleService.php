@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\Money;
+use App\Enums\PaymentFrequency;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -15,6 +16,7 @@ class AgreementScheduleService
         $totalCents = Money::toCents($total);
         $base = intdiv($totalCents, $count);
         $remainder = $totalCents - ($base * $count);
+        $frequency = PaymentFrequency::tryFrom($frequency)?->value ?? throw new \InvalidArgumentException('Unsupported payment frequency.');
         $date = CarbonImmutable::parse($startDate);
         $periodEnd = CarbonImmutable::parse($endDate);
 

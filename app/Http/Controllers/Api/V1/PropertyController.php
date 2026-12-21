@@ -136,10 +136,11 @@ class PropertyController extends Controller
     {
         Gate::authorize('viewAny', Property::class);
         $filters = $request->validated();
+        $timezone = $branchContext->branch()->timezone ?: config('app.timezone');
         $query = $availability->availablePropertiesQuery(
             $branchContext->id(),
-            CarbonImmutable::parse($filters['start_date']),
-            CarbonImmutable::parse($filters['end_date']),
+            CarbonImmutable::parse($filters['start_date'], $timezone),
+            CarbonImmutable::parse($filters['end_date'], $timezone),
             $filters['source_owner_agreement_id'] ?? null,
             $filters['exclude_tenant_agreement_id'] ?? null,
         )->with(['owner', 'rooms'])->withCount('rooms');
@@ -153,7 +154,7 @@ class PropertyController extends Controller
 
         $properties = $query->orderBy('name')->paginate($filters['per_page'] ?? 25);
         $availableRoomIds = $availability->availableRoomIdsByProperty(
-            $branchContext->id(), $properties->getCollection()->modelKeys(), CarbonImmutable::parse($filters['start_date']), CarbonImmutable::parse($filters['end_date']), $filters['exclude_tenant_agreement_id'] ?? null,
+            $branchContext->id(), $properties->getCollection()->modelKeys(), CarbonImmutable::parse($filters['start_date'], $timezone), CarbonImmutable::parse($filters['end_date'], $timezone), $filters['exclude_tenant_agreement_id'] ?? null,
         );
         foreach ($properties as $property) {
             $property->setAttribute('available_room_ids', $availableRoomIds[$property->id] ?? []);

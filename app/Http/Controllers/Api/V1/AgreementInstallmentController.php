@@ -41,7 +41,7 @@ class AgreementInstallmentController extends Controller
             $transaction = app(PostAgreementPayment::class)->execute($type, $agreementId, $context->branch(), [
                 'installment_id' => $installmentId,
                 'amount' => number_format((float) $installment->amount - (float) $installment->paid_amount, 2, '.', ''),
-                'payment_mode' => 'cash',
+                'payment_mode' => $installment->payment_mode,
                 'payment_date' => now()->toDateString(),
                 'remarks' => 'Installment '.$installment->installment_no.' payment',
             ], request()->user()->getAuthIdentifier(), request()->header('Idempotency-Key'));

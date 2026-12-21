@@ -79,6 +79,7 @@ class TenantAgreementResource extends JsonResource
             'notes' => $this->notes,
             'status' => $this->status,
             'available_actions' => app(AgreementLifecycleService::class)->availableActions('tenant', $this->resource, (int) $this->branch_id),
+            'printable_complete' => $this->printableComplete(),
             'renewed_from_agreement_id' => $this->renewed_from_agreement_id,
             'submitted_at' => $this->submitted_at?->toIso8601String(),
             'approved_at' => $this->approved_at?->toIso8601String(),
@@ -99,6 +100,11 @@ class TenantAgreementResource extends JsonResource
     private function reference(?string $category, ?string $particulars, ?string $direction): string
     {
         return implode('/', [$this->tenant?->customer_code ?? 'CUSTOMER', $this->agreement_no, strtoupper($direction ?: 'inward'), strtoupper($category ?: 'rent'), $particulars ?: '[particulars unavailable]']);
+    }
+
+    private function printableComplete(): bool
+    {
+        return filled($this->agreement_no) && filled($this->start_date) && filled($this->end_date) && $this->properties->isNotEmpty() && filled($this->tenant?->display_name);
     }
 
     private function receiptFor($allocations, string $status): ?array

@@ -103,6 +103,9 @@ class OwnerAgreementController extends Controller
                     'owner_customer_id' => $ownerAgreement->owner_customer_id,
                 ]);
             }
+            if ($installments !== null && DB::table('account_transaction_allocations as a')->whereIn('owner_agreement_installment_id', $ownerAgreement->installments()->pluck('id'))->exists()) {
+                throw new \App\Exceptions\ApiException('FINANCIAL_SCHEDULE_IMMUTABLE', 'Paid installments cannot be replaced.', 409);
+            }
             if ($installments !== null) {
                 $ownerAgreement->installments()->delete();
                 $schedules->create('owner', $ownerAgreement->id, $branchContext->id(), $ownerAgreement->start_date->format('Y-m-d'), $ownerAgreement->end_date->format('Y-m-d'), $ownerAgreement->payment_count, $ownerAgreement->total_amount, $ownerAgreement->payment_frequency ?: 'monthly', $ownerAgreement->payment_mode, $installments);

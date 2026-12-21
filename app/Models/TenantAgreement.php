@@ -40,6 +40,7 @@ class TenantAgreement extends Model
         'furniture_provided',
         'terms_text',
         'notes',
+        'submitted_by_user_id',
     ];
 
     protected function casts(): array
