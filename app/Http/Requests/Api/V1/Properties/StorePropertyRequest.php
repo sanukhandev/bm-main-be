@@ -40,7 +40,7 @@ class StorePropertyRequest extends FormRequest
             'utilities_paid_by' => ['nullable', Rule::in(['owner', 'tenant'])],
             'rooms' => ['required', 'array', 'min:1', 'max:500'],
             'rooms.*.room_number' => ['required', 'string', 'max:100', 'distinct:ignore_case'],
-            'rooms.*.unit_type' => ['sometimes', Rule::in(['flat', 'shop', 'garage', 'space', 'others'])],
+            'rooms.*.unit_type' => ['sometimes', Rule::in(['flat', 'room', 'land', 'villa', 'shop', 'garage', 'space', 'others'])],
             'rooms.*.details' => ['nullable', 'string', 'max:2000'],
             'rooms.*.utilities' => ['nullable', 'string', 'max:2000'],
             'notes' => ['nullable', 'string'],
