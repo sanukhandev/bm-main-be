@@ -26,7 +26,7 @@ class OwnerAgreementController extends Controller
     {
         Gate::authorize('viewAny', OwnerAgreement::class);
         $filters = $request->validated();
-        $query = OwnerAgreement::query()->forBranch($branchContext->id())->with(['owner', 'properties.rooms']);
+        $query = OwnerAgreement::query()->forBranch($branchContext->id())->with(['owner', 'properties.rooms', 'submittedBy']);
         $this->applyFilters($query, $filters, 'owner_customer_id');
 
         return OwnerAgreementResource::collection($query->paginate($filters['per_page'] ?? 25));
@@ -102,6 +102,9 @@ class OwnerAgreementController extends Controller
                     'branch_id' => $branchContext->id(),
                     'owner_customer_id' => $ownerAgreement->owner_customer_id,
                 ]);
+            }
+            if ($installments !== null && DB::table('account_transaction_allocations as a')->whereIn('owner_agreement_installment_id', $ownerAgreement->installments()->pluck('id'))->exists()) {
+                throw new \App\Exceptions\ApiException('FINANCIAL_SCHEDULE_IMMUTABLE', 'Paid installments cannot be replaced.', 409);
             }
             if ($installments !== null) {
                 $ownerAgreement->installments()->delete();

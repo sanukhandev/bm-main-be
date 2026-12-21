@@ -190,7 +190,19 @@ class MaintenanceController extends Controller
     {
         $record = WorkOrder::query()->forBranch($context->id())->findOrFail($workOrder);
         $status = $request->validated('status');
+        $allowed = [
+            'open' => ['assigned', 'cancelled'],
+            'assigned' => ['in_progress', 'cancelled'],
+            'in_progress' => ['completed', 'cancelled'],
+            'completed' => [],
+            'cancelled' => [],
+        ];
+        if (! in_array($status, $allowed[$record->status] ?? [], true)) {
+            throw new \App\Exceptions\ApiException('INVALID_WORK_ORDER_TRANSITION', "Cannot move work order from {$record->status} to {$status}.", 409);
+        }
+        $before = ['status' => $record->status, 'completed_at' => $record->completed_at?->toIso8601String()];
         $record->update(['status' => $status, 'completed_at' => $status === 'completed' ? now() : null]);
+        app(\App\Services\AuditService::class)->record('work_order.status_changed', $record, $before, ['status' => $record->status, 'completed_at' => $record->completed_at?->toIso8601String()], [], $context->id(), $request->user()->getAuthIdentifier());
 
         return new WorkOrderResource($record->refresh()->load(['property', 'vendor', 'lines.inventoryItem']));
     }

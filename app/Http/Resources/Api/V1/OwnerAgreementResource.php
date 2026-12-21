@@ -20,6 +20,7 @@ class OwnerAgreementResource extends JsonResource
             'file_no' => $this->file_no,
             'owner_customer_id' => $this->owner_customer_id,
             'owner' => new CustomerResource($this->whenLoaded('owner')),
+            'submitted_by' => new UserResource($this->whenLoaded('submittedBy')),
             'properties' => PropertyResource::collection($this->whenLoaded('properties')),
             'installments' => $this->when($financial, fn () => $this->whenLoaded('installments', function () {
                 $rows = $this->installments->map(function ($installment) {
@@ -61,12 +62,20 @@ class OwnerAgreementResource extends JsonResource
             'payment_frequency' => $this->payment_frequency,
             'payment_mode' => $this->payment_mode,
             'utilities_paid_by' => $this->utilities_paid_by,
+            'electricity_water_payer' => $this->electricity_water_payer,
+            'sewage_payer' => $this->sewage_payer,
+            'air_conditioning' => $this->air_conditioning,
+            'furnishing_status' => $this->furnishing_status,
+            'cheque_type' => $this->cheque_type,
+            'electricity_account_no' => $this->electricity_account_no,
+            'premise_id' => $this->premise_id,
             'purpose' => $this->purpose,
             'furniture_provided' => $this->furniture_provided,
             'terms_text' => $this->terms_text,
             'notes' => $this->notes,
             'status' => $this->status,
             'available_actions' => app(AgreementLifecycleService::class)->availableActions('owner', $this->resource, (int) $this->branch_id),
+            'printable_complete' => $this->printableComplete(),
             'renewed_from_agreement_id' => $this->renewed_from_agreement_id,
             'submitted_at' => $this->submitted_at?->toIso8601String(),
             'approved_at' => $this->approved_at?->toIso8601String(),
@@ -87,6 +96,13 @@ class OwnerAgreementResource extends JsonResource
     private function reference(?string $category, ?string $particulars, ?string $direction): string
     {
         return implode('/', [$this->owner?->customer_code ?? 'CUSTOMER', $this->agreement_no, strtoupper($direction ?: 'outward'), strtoupper($category ?: 'rent'), $particulars ?: '[particulars unavailable]']);
+    }
+
+    private function printableComplete(): bool
+    {
+        return filled($this->agreement_no) && filled($this->start_date) && filled($this->end_date)
+            && filled($this->total_amount) && filled($this->payment_count) && filled($this->payment_mode)
+            && $this->properties->isNotEmpty() && filled($this->owner?->display_name);
     }
 
     private function receiptFor($allocations, string $status): ?array

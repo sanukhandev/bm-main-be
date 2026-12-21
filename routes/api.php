@@ -118,8 +118,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/{type}-agreements/{agreement}/{action}', [AgreementOperationsController::class, 'lifecycle'])
             ->where(['type' => 'owner|tenant', 'action' => 'submit|approve|commence|hold|resume|expire|terminate|cancel|extend|renew'])
             ->middleware('permission:agreements.manage');
-        Route::post('/{type}-agreements/{agreement}/disputes', [AgreementOperationsController::class, 'disputes'])->where('type', 'owner|tenant')->middleware('permission:agreements.manage');
-        Route::post('/agreement-disputes/{dispute}/comments', [AgreementOperationsController::class, 'comment'])->middleware('permission:agreements.manage');
+        Route::post('/{type}-agreements/{agreement}/disputes', [AgreementOperationsController::class, 'disputes'])->where('type', 'owner|tenant')->middleware('permission:agreements.disputes');
+        Route::post('/agreement-disputes/{dispute}/comments', [AgreementOperationsController::class, 'comment'])->middleware('permission:agreements.disputes');
         Route::post('/{type}-agreements/{agreement}/additional-payments', [AgreementOperationsController::class, 'additionalPayment'])->where('type', 'owner|tenant')->middleware('permission:accounts.post');
         Route::patch('/{type}-agreements/{agreement}/additional-payments/{payment}/status', [AgreementOperationsController::class, 'additionalPaymentStatus'])->where('type', 'owner|tenant')->middleware('permission:accounts.post');
         Route::get('/maintenance/vendors', [MaintenanceController::class, 'vendors']);

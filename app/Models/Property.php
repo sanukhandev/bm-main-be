@@ -33,6 +33,7 @@ class Property extends Model
         'state_or_emirate',
         'country_code',
         'area',
+        'area_unit',
         'utilities_paid_by',
         'notes',
         'metadata_json',

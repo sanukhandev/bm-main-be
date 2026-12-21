@@ -29,10 +29,18 @@ class TenantAgreement extends Model
         'payment_frequency',
         'payment_mode',
         'utilities_paid_by',
+        'electricity_water_payer',
+        'sewage_payer',
+        'air_conditioning',
+        'furnishing_status',
+        'cheque_type',
+        'electricity_account_no',
+        'premise_id',
         'purpose',
         'furniture_provided',
         'terms_text',
         'notes',
+        'submitted_by_user_id',
     ];
 
     protected function casts(): array
@@ -54,6 +62,11 @@ class TenantAgreement extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Customer::class, 'tenant_customer_id');
+    }
+
+    public function submittedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'submitted_by_user_id');
     }
 
     public function properties(): BelongsToMany

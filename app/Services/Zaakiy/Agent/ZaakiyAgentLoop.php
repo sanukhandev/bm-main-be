@@ -150,7 +150,18 @@ class ZaakiyAgentLoop
                 $emit('status', ['label' => $tool?->statusLabel() ?? 'Checking branch records...']);
 
                 $toolStart = hrtime(true);
-                $output = $this->registry->execute($toolName, $toolArgs, $user, $branch, $resolvedThread);
+                try {
+                    $output = $this->registry->execute($toolName, $toolArgs, $user, $branch, $resolvedThread);
+                } catch (\Throwable $exception) {
+                    report($exception);
+                    $output = new ZaakiyToolOutput(
+                        modelPayload: [
+                            'error_code' => 'TOOL_EXECUTION_FAILED',
+                            'message' => 'This tool could not complete. Continue with the verified information already available or ask the user to retry.',
+                        ],
+                        errorCode: 'TOOL_EXECUTION_FAILED',
+                    );
+                }
                 $toolLatencyMs = (int) round((hrtime(true) - $toolStart) / 1_000_000);
 
                 $toolRun = new ZaakiyToolRun;
@@ -349,11 +360,12 @@ class ZaakiyAgentLoop
     private function systemInstruction(BranchContext $branch, ?string $responseLanguage = null): string
     {
         $branchName = $branch->branch()->name;
-        $today = now('Asia/Dubai')->toDateString();
+        $timezone = (string) ($branch->branch()->timezone ?: config('app.timezone', 'UTC'));
+        $today = now($timezone)->toDateString();
 
         return implode("\n", [
             'You are Zaakiy, the intelligent ERP assistant for Baithul Madeena Real Estate.',
-            "Active branch: {$branchName}. Current date (Asia/Dubai): {$today}.",
+            "Active branch: {$branchName}. Current date ({$timezone}): {$today}.",
             'Rules:',
             '1. Rely exclusively on tool outputs for live branch data. Never fabricate amounts, counts, dates, statuses, or record IDs.',
             '2. When the user names a person, unit, property code, agreement, or work order without an exact numeric ID, call lookup_entities first.',

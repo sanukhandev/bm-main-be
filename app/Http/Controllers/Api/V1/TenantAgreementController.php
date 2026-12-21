@@ -28,7 +28,7 @@ class TenantAgreementController extends Controller
     {
         Gate::authorize('viewAny', TenantAgreement::class);
         $filters = $request->validated();
-        $query = TenantAgreement::query()->forBranch($branchContext->id())->with(['tenant', 'properties.rooms', 'leasedRooms']);
+        $query = TenantAgreement::query()->forBranch($branchContext->id())->with(['tenant', 'properties.rooms', 'leasedRooms', 'submittedBy']);
         $this->applyFilters($query, $filters);
 
         return TenantAgreementResource::collection($query->paginate($filters['per_page'] ?? 25));
@@ -49,13 +49,14 @@ class TenantAgreementController extends Controller
         $agreement = DB::transaction(function () use ($data, $branchContext, $numbers, $schedules, $availability, $coverageOverride, $coverageOverrideReason, $actorId, &$ownerCoverages) {
             $properties = $data['properties'];
             $installments = $data['installments'];
-            $startDate = CarbonImmutable::parse($data['start_date']);
-            $endDate = CarbonImmutable::parse($data['end_date']);
+            $timezone = $branchContext->branch()->timezone ?: config('app.timezone');
+            $startDate = CarbonImmutable::parse($data['start_date'], $timezone);
+            $endDate = CarbonImmutable::parse($data['end_date'], $timezone);
             $lockedProperties = $availability->lockProperties($branchContext->id(), array_column($properties, 'property_id'));
             if (count($lockedProperties) !== count($properties)) {
                 throw new ApiException('PROPERTY_NOT_FOUND', 'One or more selected properties are not available in the active branch.', 404);
             }
-            $ownerCoverages = $availability->assertOwnerCoverage($branchContext->id(), $properties, $startDate, $endDate, true);
+            $ownerCoverages = $availability->assertOwnerCoverage($branchContext->id(), $properties, $startDate, $endDate, $coverageOverride);
             $availability->assertAvailable($branchContext->id(), $properties, $startDate, $endDate, null, true);
             unset($data['properties']);
             unset($data['installments']);
@@ -130,11 +131,17 @@ class TenantAgreementController extends Controller
             $this->ensureTenantRole($branchContext->id(), $data['tenant_customer_id']);
         }
         $before = $tenantAgreement->only(['agreement_no', 'file_no', 'tenant_customer_id', 'start_date', 'end_date', 'status', 'total_amount', 'utilities_paid_by', 'purpose', 'furniture_provided']);
-        DB::transaction(function () use ($data, $tenantAgreement, $branchContext, $availability, $before, $schedules) {
+        $coverageOverride = (bool) ($data['coverage_override'] ?? $tenantAgreement->coverage_override);
+        $coverageOverrideReason = trim((string) ($data['coverage_override_reason'] ?? $tenantAgreement->coverage_override_reason ?? ''));
+        if ($coverageOverride && ! request()->user()->hasPermission('agreements.override_coverage', $branchContext->id())) {
+            abort(403, 'The user is not authorized to override owner agreement coverage.');
+        }
+        DB::transaction(function () use ($data, $tenantAgreement, $branchContext, $availability, $before, $schedules, $coverageOverride, $coverageOverrideReason) {
             $properties = $data['properties'] ?? null;
             $installments = $data['installments'] ?? null;
-            $startDate = CarbonImmutable::parse($data['start_date'] ?? $tenantAgreement->start_date);
-            $endDate = CarbonImmutable::parse($data['end_date'] ?? $tenantAgreement->end_date);
+            $timezone = $branchContext->branch()->timezone ?: config('app.timezone');
+            $startDate = CarbonImmutable::parse($data['start_date'] ?? $tenantAgreement->start_date, $timezone);
+            $endDate = CarbonImmutable::parse($data['end_date'] ?? $tenantAgreement->end_date, $timezone);
             if ($properties !== null || isset($data['start_date']) || isset($data['end_date'])) {
                 $properties ??= $tenantAgreement->properties->map(fn ($property) => [
                     'property_id' => $property->id,
@@ -149,11 +156,17 @@ class TenantAgreementController extends Controller
                 if (count($lockedProperties) !== count(array_unique(array_map('intval', $propertyIds)))) {
                     throw new ApiException('PROPERTY_NOT_FOUND', 'One or more selected properties are not available in the active branch.', 404);
                 }
-                $availability->assertOwnerCoverage($branchContext->id(), $properties, $startDate, $endDate, true);
+                $availability->assertOwnerCoverage($branchContext->id(), $properties, $startDate, $endDate, $coverageOverride);
                 $availability->assertAvailable($branchContext->id(), $properties, $startDate, $endDate, $tenantAgreement->id, true);
             }
             unset($data['properties']);
             unset($data['installments']);
+            unset($data['coverage_override'], $data['coverage_override_reason']);
+            $data['coverage_override'] = $coverageOverride;
+            $data['coverage_override_reason'] = $coverageOverride ? $coverageOverrideReason : null;
+            if ($installments !== null && DB::table('account_transaction_allocations as a')->whereIn('tenant_agreement_installment_id', $tenantAgreement->installments()->pluck('id'))->exists()) {
+                throw new ApiException('FINANCIAL_SCHEDULE_IMMUTABLE', 'Paid installments cannot be replaced.', 409);
+            }
             $tenantAgreement->update($data);
             if ($properties !== null) {
                 $tenantAgreement->properties()->detach();

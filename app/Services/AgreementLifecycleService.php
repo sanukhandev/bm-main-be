@@ -52,7 +52,11 @@ class AgreementLifecycleService
 
             $from = $agreement->status;
             $before = ['status' => $from, 'start_date' => $agreement->start_date?->format('Y-m-d'), 'end_date' => $agreement->end_date?->format('Y-m-d')];
-            $agreement->forceFill($this->transitionAttributes($to, $reason, $userId))->save();
+            $attributes = $this->transitionAttributes($to, $reason, $userId);
+            if ($to === AgreementStatus::PendingApproval->value) {
+                $attributes['submitted_by_user_id'] = $userId;
+            }
+            $agreement->forceFill($attributes)->save();
             $this->history($type, $agreement, $from, $to, $this->actionFor($to), $reason, $userId);
             app(AuditService::class)->record($type.'_agreement.'.$this->actionFor($to), $agreement, $before, ['status' => $agreement->status, 'start_date' => $agreement->start_date?->format('Y-m-d'), 'end_date' => $agreement->end_date?->format('Y-m-d')], ['reason' => $reason, 'actor_type' => $userId ? 'user' : 'system'], $branchId, $userId);
 
@@ -83,8 +87,8 @@ class AgreementLifecycleService
                     'room_ids' => DB::table('tenant_agreement_property_rooms')->where('tenant_agreement_id', $agreement->id)->where('property_id', $property->id)->pluck('property_room_id')->all(),
                 ])->all();
                 $this->availability($branchId)->lockProperties($branchId, array_column($properties, 'property_id'));
-                $this->availability($branchId)->assertOwnerCoverage($branchId, $properties, CarbonImmutable::parse($agreement->start_date), $newEnd, true);
-                $this->availability($branchId)->assertAvailable($branchId, $properties, CarbonImmutable::parse($agreement->start_date), $newEnd, $agreement->id);
+                $this->availability($branchId)->assertOwnerCoverage($branchId, $properties, CarbonImmutable::parse($agreement->start_date, $this->timezone($branchId)), $newEnd, (bool) $agreement->coverage_override);
+                $this->availability($branchId)->assertAvailable($branchId, $properties, CarbonImmutable::parse($agreement->start_date, $this->timezone($branchId)), $newEnd, $agreement->id);
             }
 
             $from = $agreement->status;
@@ -130,7 +134,7 @@ class AgreementLifecycleService
             } else {
                 $properties = $source->properties()->get()->map(fn ($property) => ['property_id' => $property->id, 'source_owner_agreement_id' => $property->pivot->source_owner_agreement_id, 'room_ids' => DB::table('tenant_agreement_property_rooms')->where('tenant_agreement_id', $source->id)->where('property_id', $property->id)->pluck('property_room_id')->all()])->all();
                 $this->availability($branchId)->lockProperties($branchId, array_column($properties, 'property_id'));
-                $this->availability($branchId)->assertOwnerCoverage($branchId, $properties, $start, $end, true);
+                $this->availability($branchId)->assertOwnerCoverage($branchId, $properties, $start, $end, (bool) $new->coverage_override);
                 $this->availability($branchId)->assertAvailable($branchId, $properties, $start, $end);
                 foreach ($properties as $property) {
                     $new->properties()->attach($property['property_id'], ['branch_id' => $branchId, 'source_owner_agreement_id' => $property['source_owner_agreement_id']]);
@@ -187,10 +191,11 @@ class AgreementLifecycleService
         }
         if ($type === 'tenant') {
             $properties = $agreement->properties()->get()->map(fn ($property) => ['property_id' => $property->id, 'source_owner_agreement_id' => $property->pivot->source_owner_agreement_id, 'room_ids' => DB::table('tenant_agreement_property_rooms')->where('tenant_agreement_id', $agreement->id)->where('property_id', $property->id)->pluck('property_room_id')->all()])->all();
-            $start = CarbonImmutable::parse($agreement->start_date);
-            $end = CarbonImmutable::parse($agreement->end_date);
+            $timezone = $this->timezone($branchId);
+            $start = CarbonImmutable::parse($agreement->start_date, $timezone);
+            $end = CarbonImmutable::parse($agreement->end_date, $timezone);
             $this->availability($branchId)->lockProperties($branchId, array_column($properties, 'property_id'));
-            $this->availability($branchId)->assertOwnerCoverage($branchId, $properties, $start, $end, true);
+            $this->availability($branchId)->assertOwnerCoverage($branchId, $properties, $start, $end, (bool) $agreement->coverage_override);
             $this->availability($branchId)->assertAvailable($branchId, $properties, $start, $end, $agreement->id);
         }
     }
@@ -229,6 +234,11 @@ class AgreementLifecycleService
         $branch = Branch::query()->findOrFail($branchId);
 
         return CarbonImmutable::today($branch->timezone ?: config('app.timezone'));
+    }
+
+    private function timezone(int $branchId): string
+    {
+        return Branch::query()->whereKey($branchId)->value('timezone') ?: config('app.timezone');
     }
 
     private function agreementDate($date, int $branchId): CarbonImmutable

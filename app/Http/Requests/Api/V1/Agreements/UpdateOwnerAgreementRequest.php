@@ -4,6 +4,7 @@ namespace App\Http\Requests\Api\V1\Agreements;
 
 use App\Http\Requests\Api\V1\Agreements\Concerns\ValidatesAgreementInstallments;
 use App\Support\AgreementPurpose;
+use App\Enums\PaymentFrequency;
 use App\Support\Branch\BranchContext;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -33,8 +34,9 @@ class UpdateOwnerAgreementRequest extends FormRequest
             'total_amount' => ['sometimes', 'required', 'numeric', 'min:0', 'decimal:0,2'],
             'currency_code' => ['sometimes', 'required', 'string', 'size:3'],
             'payment_count' => ['sometimes', 'required', 'integer', 'min:1'],
-            'payment_frequency' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'payment_frequency' => ['sometimes', 'nullable', Rule::enum(PaymentFrequency::class)],
             'payment_mode' => ['sometimes', 'required', 'in:cash,cheque,bank_transfer'],
+            ...\App\Support\AgreementSheetFields::rules(),
             'utilities_paid_by' => ['sometimes', 'nullable', Rule::in(['owner', 'tenant'])],
             'purpose' => ['sometimes', 'nullable', Rule::in(AgreementPurpose::values())],
             'furniture_provided' => ['sometimes', 'nullable', 'string', 'max:5000'],
