@@ -69,6 +69,7 @@ class OwnerAgreementResource extends JsonResource
             'cheque_type' => $this->cheque_type,
             'electricity_account_no' => $this->electricity_account_no,
             'premise_id' => $this->premise_id,
+            'parking_no' => $this->parking_no,
             'purpose' => $this->purpose,
             'furniture_provided' => $this->furniture_provided,
             'terms_text' => $this->terms_text,
