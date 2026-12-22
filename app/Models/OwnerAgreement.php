@@ -34,6 +34,7 @@ class OwnerAgreement extends Model
         'cheque_type',
         'electricity_account_no',
         'premise_id',
+        'parking_no',
         'purpose',
         'furniture_provided',
         'terms_text',

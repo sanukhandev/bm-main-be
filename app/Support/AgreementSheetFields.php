@@ -16,6 +16,7 @@ final class AgreementSheetFields
             'cheque_type' => ['nullable', Rule::in(['dated', 'undated'])],
             'electricity_account_no' => ['nullable', 'string', 'max:100'],
             'premise_id' => ['nullable', 'string', 'max:100'],
+            'parking_no' => ['nullable', 'string', 'max:100'],
         ];
     }
 }

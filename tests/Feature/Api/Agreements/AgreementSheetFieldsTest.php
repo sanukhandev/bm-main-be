@@ -47,6 +47,7 @@ class AgreementSheetFieldsTest extends TestCase
             'cheque_type' => 'dated',
             'electricity_account_no' => 'AC-123',
             'premise_id' => 'P-456',
+            'parking_no' => 'PARK-14',
             'terms_text' => 'Additional terms',
         ];
 
