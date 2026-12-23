@@ -104,7 +104,7 @@ class OwnerAgreementController extends Controller
                 ]);
             }
             if ($installments !== null && DB::table('account_transaction_allocations as a')->whereIn('owner_agreement_installment_id', $ownerAgreement->installments()->pluck('id'))->exists()) {
-                throw new \App\Exceptions\ApiException('FINANCIAL_SCHEDULE_IMMUTABLE', 'Paid installments cannot be replaced.', 409);
+                throw new ApiException('FINANCIAL_SCHEDULE_IMMUTABLE', 'Paid installments cannot be replaced.', 409);
             }
             if ($installments !== null) {
                 $ownerAgreement->installments()->delete();

@@ -2,9 +2,10 @@
 
 namespace App\Http\Requests\Api\V1\Agreements;
 
+use App\Enums\PaymentFrequency;
 use App\Http\Requests\Api\V1\Agreements\Concerns\ValidatesAgreementInstallments;
 use App\Support\AgreementPurpose;
-use App\Enums\PaymentFrequency;
+use App\Support\AgreementSheetFields;
 use App\Support\Branch\BranchContext;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -41,7 +42,7 @@ class UpdateTenantAgreementRequest extends FormRequest
             'coverage_override' => ['sometimes', 'boolean'],
             'coverage_override_reason' => ['sometimes', 'nullable', 'string', 'max:2000', 'required_if:coverage_override,true'],
             'payment_mode' => ['sometimes', 'required', 'in:cash,cheque,bank_transfer'],
-            ...\App\Support\AgreementSheetFields::rules(),
+            ...AgreementSheetFields::rules(),
             'utilities_paid_by' => ['sometimes', 'nullable', Rule::in(['owner', 'tenant'])],
             'purpose' => ['sometimes', 'nullable', Rule::in(AgreementPurpose::values())],
             'furniture_provided' => ['sometimes', 'nullable', 'string', 'max:5000'],

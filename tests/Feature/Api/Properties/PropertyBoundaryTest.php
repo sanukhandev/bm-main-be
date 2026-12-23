@@ -237,6 +237,7 @@ class PropertyBoundaryTest extends TestCase
             'utilities_paid_by' => 'shared',
         ])->assertUnprocessable()->assertJsonPath('code', 'VALIDATION_ERROR');
     }
+
     public function test_room_land_and_villa_unit_types_can_be_created_and_updated(): void
     {
         $property = $this->branchRequest()->postJson('/api/v1/properties', [
@@ -263,5 +264,4 @@ class PropertyBoundaryTest extends TestCase
             'rooms' => [['room_number' => 'R1', 'unit_type' => 'invalid']],
         ])->assertUnprocessable()->assertJsonValidationErrors(['rooms.0.unit_type']);
     }
-
 }
